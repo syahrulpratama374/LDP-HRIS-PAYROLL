@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from "react";
 import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout";
 import { Head, router, useForm, usePage } from "@inertiajs/react";
+import InputRupiah from "@/Components/InputRupiah";
 import PrimaryButton from "@/Components/PrimaryButton";
 import SecondaryButton from "@/Components/SecondaryButton";
 import DangerButton from "@/Components/DangerButton";
@@ -376,13 +377,7 @@ export default function Index({ tarifs = [], karyawans = [], kategoriList = [], 
                         </div>
                         <div>
                             <InputLabel value="Nominal per OH (Rp)" />
-                            <TextInput
-                                type="number"
-                                min="0"
-                                value={data.nominal}
-                                onChange={(e) => setData("nominal", e.target.value)}
-                                className="mt-1 block w-full"
-                            />
+                            <InputRupiah value={data.nominal} onChange={(v) => setData("nominal", v)} wrapperClassName="mt-1" />
                             <InputError message={errors.nominal} className="mt-1" />
                         </div>
                         <div>

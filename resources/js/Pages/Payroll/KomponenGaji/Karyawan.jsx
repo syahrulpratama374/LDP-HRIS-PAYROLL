@@ -1,10 +1,10 @@
 import React from "react";
 import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout";
 import { Head, Link, useForm, usePage, router } from "@inertiajs/react";
+import InputRupiah from "@/Components/InputRupiah";
 import PrimaryButton from "@/Components/PrimaryButton";
 import DangerButton from "@/Components/DangerButton";
 import InputLabel from "@/Components/InputLabel";
-import TextInput from "@/Components/TextInput";
 import InputError from "@/Components/InputError";
 import formatRupiah from "@/Utils/formatRupiah";
 
@@ -98,13 +98,7 @@ export default function Karyawan({ penugasans, karyawans, komponens }) {
                             </div>
                             <div>
                                 <InputLabel value="Nominal per bulan (Rp)" />
-                                <TextInput
-                                    type="number"
-                                    min="0"
-                                    className="w-full mt-1"
-                                    value={data.nominal}
-                                    onChange={(e) => setData("nominal", e.target.value)}
-                                />
+                                <InputRupiah value={data.nominal} onChange={(v) => setData("nominal", v)} wrapperClassName="mt-1" />
                                 <InputError message={errors.nominal} className="mt-1" />
                             </div>
                             <PrimaryButton disabled={processing} className="w-full justify-center">

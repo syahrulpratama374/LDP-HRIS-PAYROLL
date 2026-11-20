@@ -1,6 +1,7 @@
 import React from "react";
 import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout";
 import { Head, useForm, usePage } from "@inertiajs/react";
+import InputRupiah from "@/Components/InputRupiah";
 import InputLabel from "@/Components/InputLabel";
 import TextInput from "@/Components/TextInput";
 import PrimaryButton from "@/Components/PrimaryButton";
@@ -122,45 +123,15 @@ export default function Index({ auth, pengaturan }) {
                                 </h3>
                                 <div>
                                     <InputLabel value="Limit Maksimal Kasbon Finance (Rp)" />
-                                    <TextInput
-                                        type="number"
-                                        className="mt-1 block w-full text-sm"
-                                        value={data.maksimal_kasbon_finance}
-                                        onChange={(e) =>
-                                            setData(
-                                                "maksimal_kasbon_finance",
-                                                e.target.value,
-                                            )
-                                        }
-                                    />
+                                    <InputRupiah value={data.maksimal_kasbon_finance} onChange={(v) => setData("maksimal_kasbon_finance", v)} wrapperClassName="mt-1" className="text-sm" />
                                 </div>
                                 <div>
                                     <InputLabel value="Limit Maksimal Kasbon Divisi (Rp)" />
-                                    <TextInput
-                                        type="number"
-                                        className="mt-1 block w-full text-sm"
-                                        value={data.maksimal_kasbon_divisi}
-                                        onChange={(e) =>
-                                            setData(
-                                                "maksimal_kasbon_divisi",
-                                                e.target.value,
-                                            )
-                                        }
-                                    />
+                                    <InputRupiah value={data.maksimal_kasbon_divisi} onChange={(v) => setData("maksimal_kasbon_divisi", v)} wrapperClassName="mt-1" className="text-sm" />
                                 </div>
                                 <div>
                                     <InputLabel value="Batas Approval Direktur SPJ / Finance (Rp)" />
-                                    <TextInput
-                                        type="number"
-                                        className="mt-1 block w-full text-sm"
-                                        value={data.batas_approval_finance}
-                                        onChange={(e) =>
-                                            setData(
-                                                "batas_approval_finance",
-                                                e.target.value,
-                                            )
-                                        }
-                                    />
+                                    <InputRupiah value={data.batas_approval_finance} onChange={(v) => setData("batas_approval_finance", v)} wrapperClassName="mt-1" className="text-sm" />
                                 </div>
                                 <div>
                                     <InputLabel value="Jatah Cuti Tahunan Default (Hari)" />

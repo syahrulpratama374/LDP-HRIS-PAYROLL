@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout";
 import { Head, Link, useForm, router } from "@inertiajs/react";
+import InputRupiah from "@/Components/InputRupiah";
 import SecondaryButton from "@/Components/SecondaryButton";
 import PrimaryButton from "@/Components/PrimaryButton";
 import InputLabel from "@/Components/InputLabel";
@@ -570,21 +571,7 @@ export default function Show({ karyawan, jabatans = [], bawahans = [] }) {
                                                 >
                                                     <div>
                                                         <InputLabel value="Nominal Gaji Baru" />
-                                                        <TextInput
-                                                            type="number"
-                                                            className="w-full text-sm"
-                                                            value={
-                                                                formGaji.data
-                                                                    .nominal_gaji_pokok
-                                                            }
-                                                            onChange={(e) =>
-                                                                formGaji.setData(
-                                                                    "nominal_gaji_pokok",
-                                                                    e.target
-                                                                        .value,
-                                                                )
-                                                            }
-                                                        />
+                                                        <InputRupiah value={formGaji.data.nominal_gaji_pokok} onChange={(v) => formGaji.setData("nominal_gaji_pokok", v)} className="text-sm" />
                                                     </div>
                                                     <div>
                                                         <InputLabel value="Tanggal Berlaku" />

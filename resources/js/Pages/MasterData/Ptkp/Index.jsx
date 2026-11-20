@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { Head, useForm } from '@inertiajs/react';
+import InputRupiah from "@/Components/InputRupiah";
 import PrimaryButton from '@/Components/PrimaryButton';
 import SecondaryButton from '@/Components/SecondaryButton';
 import DangerButton from '@/Components/DangerButton';
@@ -128,7 +129,7 @@ export default function Index({ ptkps }) {
                     </div>
                     <div className="mb-4">
                         <InputLabel htmlFor="nominal_neto_tahunan" value="Nominal Neto Tahunan (Rp)" />
-                        <TextInput id="nominal_neto_tahunan" type="number" value={data.nominal_neto_tahunan} className="mt-1 block w-full" onChange={(e) => setData('nominal_neto_tahunan', e.target.value)} placeholder="Cth: 54000000 (Tanpa titik)" />
+                        <InputRupiah id="nominal_neto_tahunan" value={data.nominal_neto_tahunan} onChange={(v) => setData("nominal_neto_tahunan", v)} wrapperClassName="mt-1" placeholder="Cth: 54.000.000" />
                         <InputError message={errors.nominal_neto_tahunan} className="mt-2" />
                     </div>
                     <div className="mb-6">

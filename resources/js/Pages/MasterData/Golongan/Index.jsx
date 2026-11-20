@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { Head, useForm } from '@inertiajs/react';
+import InputRupiah from "@/Components/InputRupiah";
 import PrimaryButton from '@/Components/PrimaryButton';
 import SecondaryButton from '@/Components/SecondaryButton';
 import DangerButton from '@/Components/DangerButton';
@@ -128,7 +129,7 @@ export default function Index({ golongans }) {
                     </div>
                     <div className="mb-6">
                         <InputLabel htmlFor="gaji_pokok" value="Gaji Pokok (Rp)" />
-                        <TextInput id="gaji_pokok" type="number" value={data.gaji_pokok} className="mt-1 block w-full" onChange={(e) => setData('gaji_pokok', e.target.value)} placeholder="Cth: 5000000 (Tanpa titik)" />
+                        <InputRupiah id="gaji_pokok" value={data.gaji_pokok} onChange={(v) => setData("gaji_pokok", v)} wrapperClassName="mt-1" placeholder="Cth: 5.000.000" />
                         <InputError message={errors.gaji_pokok} className="mt-2" />
                     </div>
                     <div className="flex justify-end space-x-2">

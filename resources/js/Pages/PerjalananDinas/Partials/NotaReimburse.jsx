@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { router, useForm } from "@inertiajs/react";
+import InputRupiah from "@/Components/InputRupiah";
 import Modal from "@/Components/Modal";
 import InputError from "@/Components/InputError";
 import SecondaryButton from "@/Components/SecondaryButton";
@@ -264,13 +265,7 @@ export default function NotaReimburse({ spj, pesertas, bisaValidasi, jenisBiaya 
                         )}
                         <label className="text-sm">
                             <span className="text-gray-600">Nominal nota (Rp)</span>
-                            <input
-                                type="number"
-                                min={1}
-                                value={unggah.data.nominal_nota}
-                                onChange={(e) => unggah.setData("nominal_nota", e.target.value)}
-                                className="mt-1 block w-full border-gray-300 rounded-md text-sm"
-                            />
+                            <InputRupiah value={unggah.data.nominal_nota} onChange={(v) => unggah.setData("nominal_nota", v)} wrapperClassName="mt-1" className="text-sm" />
                             <InputError message={unggah.errors.nominal_nota} />
                         </label>
                     </div>
@@ -332,14 +327,7 @@ export default function NotaReimburse({ spj, pesertas, bisaValidasi, jenisBiaya 
                                 <span className="text-gray-600">
                                     Nominal dibayar (Rp) — provinsi belum punya tarif penginapan, isi manual (maks. nominal nota)
                                 </span>
-                                <input
-                                    type="number"
-                                    min={0}
-                                    max={validasiNota.nota.nominal_nota}
-                                    value={val.data.nominal_dibayar}
-                                    onChange={(e) => val.setData("nominal_dibayar", e.target.value)}
-                                    className="mt-1 block w-full border-gray-300 rounded-md text-sm"
-                                />
+                                <InputRupiah value={val.data.nominal_dibayar} onChange={(v) => val.setData("nominal_dibayar", v)} wrapperClassName="mt-1" className="text-sm" />
                                 <InputError message={val.errors.nominal_dibayar} />
                             </label>
                         ) : (

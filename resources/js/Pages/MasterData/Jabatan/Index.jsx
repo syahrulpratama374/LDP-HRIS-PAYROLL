@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { Head, useForm, usePage } from '@inertiajs/react';
+import InputRupiah from "@/Components/InputRupiah";
 import PrimaryButton from '@/Components/PrimaryButton';
 import SecondaryButton from '@/Components/SecondaryButton';
 import DangerButton from '@/Components/DangerButton';
@@ -128,7 +129,7 @@ export default function Index({ jabatans }) {
                     </div>
                     <div className="mb-6">
                         <InputLabel htmlFor="tunjangan" value="Tunjangan Jabatan (Rp / bulan)" />
-                        <TextInput id="tunjangan" type="number" min="0" step="1000" value={data.tunjangan} className="mt-1 block w-full" onChange={(e) => setData('tunjangan', e.target.value)} placeholder="Cth: 2500000" />
+                        <InputRupiah id="tunjangan" value={data.tunjangan} onChange={(v) => setData("tunjangan", v)} wrapperClassName="mt-1" placeholder="Cth: 2.500.000" />
                         <p className="mt-1 text-xs text-gray-500">Otomatis masuk sebagai baris "Tunjangan Jabatan" saat generate payroll.</p>
                         <InputError message={errors.tunjangan} className="mt-2" />
                     </div>

@@ -1,6 +1,7 @@
 import React, { useMemo } from "react";
 import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout";
 import { Head, Link, useForm } from "@inertiajs/react";
+import InputRupiah from "@/Components/InputRupiah";
 import formatRupiah from "@/Utils/formatRupiah";
 
 export default function Create({
@@ -278,33 +279,20 @@ export default function Create({
                                                 </span>
                                             </div>
 
-                                            <div className="relative">
-                                                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-gray-500">
-                                                    Rp
-                                                </span>
-
-                                                <input
-                                                    id="total_pinjaman"
-                                                    type="number"
-                                                    value={data.total_pinjaman}
-                                                    onChange={(e) =>
-                                                        setData(
-                                                            "total_pinjaman",
-                                                            e.target.value,
-                                                        )
-                                                    }
-                                                    placeholder="Contoh: 1000000"
-                                                    min="50000"
-                                                    max={limitAktif}
-                                                    disabled={limitAktif <= 0}
-                                                    className={`h-10 w-full rounded-lg border bg-white pl-10 pr-3 text-sm text-gray-700 outline-none transition placeholder:text-gray-400 focus:ring-1 disabled:bg-gray-100 ${
-                                                        melebihiLimit
-                                                            ? "border-red-400 focus:border-red-500 focus:ring-red-200"
-                                                            : "border-gray-200 focus:border-[#431D6D] focus:ring-[#431D6D]/20"
-                                                    }`}
-                                                    required
-                                                />
-                                            </div>
+                                            <InputRupiah
+                                                id="total_pinjaman"
+                                                value={data.total_pinjaman}
+                                                onChange={(v) => setData("total_pinjaman", v)}
+                                                placeholder="Contoh: 1.000.000"
+                                                disabled={limitAktif <= 0}
+                                                required
+                                                tanpaGayaDasar
+                                                className={`h-10 rounded-lg border bg-white pr-3 text-sm text-gray-700 outline-none transition placeholder:text-gray-400 focus:ring-1 disabled:bg-gray-100 ${
+                                                    melebihiLimit
+                                                        ? "border-red-400 focus:border-red-500 focus:ring-red-200"
+                                                        : "border-gray-200 focus:border-[#431D6D] focus:ring-[#431D6D]/20"
+                                                }`}
+                                            />
 
                                             {melebihiLimit && (
                                                 <p className="mt-1 text-xs font-semibold text-red-500">

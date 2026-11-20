@@ -348,20 +348,25 @@ Sulawesi, Gorontalo, Maluku, Maluku Utara, Papua dan pemekarannya.
 
 ---
 
-## 4a. Finishing UI — input nominal Rupiah (commit `417b145`)
+## 4a. Finishing UI — input nominal Rupiah (komponen: commit `417b145`; pemasangan menyeluruh: commit berikutnya) — ✅ uji manual lolos
 - Komponen `resources/js/Components/InputRupiah.jsx` + pengurai `resources/js/Utils/angkaRupiah.js`: tampil
   "Rp 492.000" saat diketik, nilai ke server tetap angka bulat tanpa titik ("492000" atau "" bila kosong); tempel
   "Rp 1.476.000" terbaca; huruf ditolak; kursor tidak melompat (Backspace/Delete di titik ribuan menghapus digit di
   sebelahnya); nilai server "492000.00" tampil "492.000". Validasi server tidak diubah.
-- **Sudah memakai InputRupiah:** modal Catat Pembayaran SPJ (`PerjalananDinas/Partials/PembayaranSpj.jsx`), plus
-  tombol "Isi sisa" dan sisa hak tampil dengan format Rupiah lengkap di luar dropdown.
-- **Belum dipasang** (masih `type="number"`), daftar sasaran: `PerjalananDinas/Partials/NotaReimburse.jsx`
-  (`nominal_nota`, `nominal_dibayar`), `MasterData/TarifSpj/Index.jsx` (`nominal`), `Pinjaman/Create.jsx`
-  (`total_pinjaman`), `Payroll/KomponenGaji/Karyawan.jsx` (`nominal`), `Kepegawaian/Karyawan/Show.jsx`
-  (`nominal_gaji_pokok`), `MasterData/Golongan/Index.jsx` (`gaji_pokok`), `MasterData/Jabatan/Index.jsx`
-  (`tunjangan`), `MasterData/Ptkp/Index.jsx` (`nominal_neto_tahunan`), `MasterData/TarifTer/Index.jsx`
-  (`batas_bawah`, `batas_atas`; kolom tarif % tidak), `Admin/Pengaturan/Index.jsx` (`maksimal_kasbon_finance`,
-  `maksimal_kasbon_divisi`, `batas_approval_finance`), `Aset/Create.jsx` & `Aset/Edit.jsx` (`harga_beli`).
+- **Sudah memakai InputRupiah (15 input, 13 file):**
+  - SPJ: Catat Pembayaran (`PerjalananDinas/Partials/PembayaranSpj.jsx`, + tombol "Isi sisa" dan sisa hak berformat
+    Rupiah lengkap), unggah nota & validasi manual (`Partials/NotaReimburse.jsx`: `nominal_nota`, `nominal_dibayar`),
+    master tarif (`MasterData/TarifSpj/Index.jsx`: `nominal`).
+  - Kasbon: `Pinjaman/Create.jsx` (`total_pinjaman`; gaya sendiri lewat prop `tanpaGayaDasar`, simulasi plafon tetap
+    membaca angka bulat).
+  - Payroll & kepegawaian: `Payroll/KomponenGaji/Karyawan.jsx` (`nominal`), `Kepegawaian/Karyawan/Show.jsx`
+    (`nominal_gaji_pokok`), `MasterData/Golongan/Index.jsx` (`gaji_pokok`), `MasterData/Jabatan/Index.jsx`
+    (`tunjangan`), `MasterData/Ptkp/Index.jsx` (`nominal_neto_tahunan`), `MasterData/TarifTer/Index.jsx`
+    (`batas_bawah`, `batas_atas`; kosong = tak terbatas).
+  - Pengaturan & aset: `Admin/Pengaturan/Index.jsx` (`maksimal_kasbon_finance`, `maksimal_kasbon_divisi`,
+    `batas_approval_finance`), `Aset/Create.jsx` & `Aset/Edit.jsx` (`harga_beli`).
+- **Belum dipasang:** tidak ada — semua input nominal uang yang dirender aplikasi sudah memakai InputRupiah.
+- **Sengaja tidak diubah:** input non-uang (hari, menit, meter, tahun, jumlah malam, kuota) dan Tarif (%) TER.
   `Pages/Pengaturan/Index.jsx` (tanpa `Admin/`) tidak dirender controller mana pun, jadi dilewati.
 
 ---

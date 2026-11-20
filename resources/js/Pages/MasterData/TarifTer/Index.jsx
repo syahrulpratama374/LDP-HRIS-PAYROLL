@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { Head, useForm } from '@inertiajs/react';
+import InputRupiah from "@/Components/InputRupiah";
 import PrimaryButton from '@/Components/PrimaryButton';
 import SecondaryButton from '@/Components/SecondaryButton';
 import DangerButton from '@/Components/DangerButton';
@@ -125,12 +126,12 @@ export default function Index({ tarifs }) {
                     </div>
                     <div className="mb-4">
                         <InputLabel htmlFor="batas_bawah" value="Bruto Bulanan Dari (Rp)" />
-                        <TextInput id="batas_bawah" type="number" value={data.batas_bawah} className="mt-1 block w-full" onChange={(e) => setData('batas_bawah', e.target.value)} />
+                        <InputRupiah id="batas_bawah" value={data.batas_bawah} onChange={(v) => setData("batas_bawah", v)} wrapperClassName="mt-1" />
                         <InputError message={errors.batas_bawah} className="mt-2" />
                     </div>
                     <div className="mb-4">
                         <InputLabel htmlFor="batas_atas" value="Sampai (Rp) — kosongkan bila tak terbatas" />
-                        <TextInput id="batas_atas" type="number" value={data.batas_atas} className="mt-1 block w-full" onChange={(e) => setData('batas_atas', e.target.value)} />
+                        <InputRupiah id="batas_atas" value={data.batas_atas} onChange={(v) => setData("batas_atas", v)} wrapperClassName="mt-1" />
                         <InputError message={errors.batas_atas} className="mt-2" />
                     </div>
                     <div className="mb-6">

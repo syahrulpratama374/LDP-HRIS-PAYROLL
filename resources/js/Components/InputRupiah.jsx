@@ -5,9 +5,10 @@ import { bacaTeks, digitSebelum, formatRibuan, keDigit, posisiSetelahDigit } fro
  * Input nominal Rupiah yang dipakai ulang. Tampil "Rp 492.000"; onChange menerima string angka bulat
  * tanpa pemisah ("492000") atau "" bila kosong, sehingga nilai yang dikirim ke server tetap angka.
  * Mendukung tempel "Rp 1.476.000", menolak huruf, dan menjaga posisi kursor saat mengetik di tengah angka.
+ * tanpaGayaDasar: lewati gaya bawaan (border/fokus) bila halaman memakai gaya inputnya sendiri lewat className.
  */
 export default forwardRef(function InputRupiah(
-    { value, onChange, className = "", wrapperClassName = "", disabled = false, ...props },
+    { value, onChange, className = "", wrapperClassName = "", disabled = false, tanpaGayaDasar = false, ...props },
     ref,
 ) {
     const inputRef = useRef(null);
@@ -74,7 +75,9 @@ export default forwardRef(function InputRupiah(
                 onChange={handleChange}
                 onPaste={handlePaste}
                 onKeyDown={handleKeyDown}
-                className={`w-full rounded-md border-gray-300 pl-10 shadow-sm tabular-nums focus:border-indigo-500 focus:ring-indigo-500 disabled:bg-gray-100 ${className}`}
+                className={`w-full pl-10 tabular-nums ${
+                    tanpaGayaDasar ? "" : "rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 disabled:bg-gray-100"
+                } ${className}`}
             />
         </div>
     );
