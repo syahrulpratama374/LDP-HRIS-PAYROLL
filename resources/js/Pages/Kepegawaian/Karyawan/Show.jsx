@@ -192,9 +192,19 @@ export default function Show({ karyawan, jabatans = [], bawahans = [], kembaliUr
                                     <span className="text-gray-500">
                                         Atasan:
                                     </span>
-                                    <span className="font-bold text-blue-600">
-                                        {karyawan.atasan?.nama_lengkap || "BOD"}
-                                    </span>
+                                    {karyawan.atasan ? (
+                                        <span className="font-bold text-blue-600">
+                                            {karyawan.atasan.nama_lengkap}
+                                        </span>
+                                    ) : karyawan.is_direksi ? (
+                                        <span className="font-medium text-gray-600">
+                                            — (Pimpinan tertinggi)
+                                        </span>
+                                    ) : (
+                                        <span className="italic text-gray-400">
+                                            Belum diatur
+                                        </span>
+                                    )}
                                 </div>
                             </div>
 

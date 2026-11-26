@@ -442,10 +442,10 @@ class SuratKeluarController extends Controller
 
         $departemenPembuat = \App\Models\Karyawan::where('user_id', $surat->created_by)->value('departemen_id');
         $berwenang = fn (\App\Models\Karyawan $pejabat) => $pejabat->jabatan_id === $langkah->jabatan_id
-            && ($this->isDireksi($pejabat) || ($departemenPembuat && $pejabat->departemen_id === $departemenPembuat));
+            && ($pejabat->isDireksi() || ($departemenPembuat && $pejabat->departemen_id === $departemenPembuat));
 
         if ($berwenang($karyawanLogin)) {
-            return ['boleh' => true, 'pesan' => $this->isDireksi($karyawanLogin)
+            return ['boleh' => true, 'pesan' => $karyawanLogin->isDireksi()
                 ? 'Disetujui oleh Jajaran Direksi.'
                 : 'Disetujui oleh pejabat berwenang di departemen.'];
         }
@@ -465,11 +465,5 @@ class SuratKeluarController extends Controller
         }
 
         return $tolak('Anda tidak memiliki wewenang untuk menyetujui tahap ini.');
-    }
-
-    /** Direksi ditentukan dari kode jabatan, bukan kata di nama jabatan. */
-    private function isDireksi(\App\Models\Karyawan $karyawan): bool
-    {
-        return in_array(strtoupper((string) $karyawan->jabatan?->kode_jabatan), ['CEO', 'MD'], true);
     }
 }

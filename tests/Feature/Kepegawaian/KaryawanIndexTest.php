@@ -155,6 +155,26 @@ class KaryawanIndexTest extends KeuanganTestCase
             ->assertInertia(fn (Assert $page) => $page->where('kembaliUrl', fn ($url) => str_contains($url, 'search=kevin')));
     }
 
+    public function test_flag_is_direksi_dari_kode_jabatan(): void
+    {
+        DB::table('jabatans')->insert(['id' => 3, 'kode_jabatan' => 'CEO', 'nama_jabatan' => 'Chief Executive Officer', 'tunjangan' => 0, 'created_at' => now(), 'updated_at' => now()]);
+        [, $ceo] = $this->buatUser(2, self::DEPT_FIN);
+        $this->ubah($ceo, ['nama_lengkap' => 'Wahyu CEO', 'jabatan_id' => 3]);
+
+        $this->bukaIndex()->assertInertia(function (Assert $page) {
+            $flag = collect($page->toArray()['props']['karyawans']['data'])->pluck('is_direksi', 'nama_lengkap');
+            $this->assertTrue($flag['Wahyu CEO']);
+            $this->assertFalse($flag['Kevin Tama']); // jabatan MGR
+            $this->assertFalse($flag['Budi Santoso']); // jabatan STF
+        });
+
+        $this->actingAs($this->hc)->get(route('karyawan.show', $ceo))
+            ->assertInertia(fn (Assert $page) => $page->where('karyawan.is_direksi', true));
+        $kevin = DB::table('karyawans')->where('nama_lengkap', 'Kevin Tama')->value('id');
+        $this->actingAs($this->hc)->get(route('karyawan.show', $kevin))
+            ->assertInertia(fn (Assert $page) => $page->where('karyawan.is_direksi', false));
+    }
+
     public function test_role_tanpa_menu_tetap_ditolak(): void
     {
         [$staf] = $this->buatUser(6, self::DEPT_FIN);

@@ -39,6 +39,12 @@ class Karyawan extends Model
     {
         return $this->belongsTo(Jabatan::class);
     }
+
+    /** Apakah karyawan menjabat jajaran direksi (lihat Jabatan::KODE_DIREKSI). */
+    public function isDireksi(): bool
+    {
+        return (bool) $this->jabatan?->isDireksi();
+    }
     public function golongan()
     {
         return $this->belongsTo(Golongan::class);

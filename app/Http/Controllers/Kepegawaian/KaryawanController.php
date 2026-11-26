@@ -64,7 +64,9 @@ class KaryawanController extends Controller
             ->when($sort === null, fn ($query) => $query->latest())
             ->orderBy('karyawans.id', $sort === null ? 'desc' : $dir)
             ->paginate($perPage)
-            ->withQueryString();
+            ->withQueryString()
+            // Flag untuk label atasan kosong (jabatan sudah di-eager-load, tanpa query tambahan)
+            ->through(fn (Karyawan $k) => $k->setAttribute('is_direksi', $k->isDireksi()));
 
         // Simpan URL daftar agar tombol "Kembali" & redirect setelah update/hapus mempertahankan filter
         $request->session()->put(self::SESSION_URL_DAFTAR, $request->fullUrl());
@@ -415,6 +417,9 @@ class KaryawanController extends Controller
         'golongan',
         'ptkp'
     ])->findOrFail($id);
+
+    // Flag untuk label atasan kosong
+    $karyawan->setAttribute('is_direksi', $karyawan->isDireksi());
 
     // Load Saldo Cuti Tahun Ini
     $saldoCuti = \App\Models\SaldoCuti::where('karyawan_id', $id)
