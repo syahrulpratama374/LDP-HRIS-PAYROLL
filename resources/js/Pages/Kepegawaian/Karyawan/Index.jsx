@@ -15,6 +15,13 @@ const OPSI_STATUS = [
     { value: "nonaktif", label: "Nonaktif / Resign" },
 ];
 
+// Direksi dikenali dari kode jabatan (selaras dengan SuratKeluarController::isDireksi)
+const KODE_JABATAN_DIREKSI = ["CEO", "MD"];
+const isDireksi = (karyawan) =>
+    KODE_JABATAN_DIREKSI.includes(
+        String(karyawan.jabatan?.kode_jabatan ?? "").toUpperCase(),
+    );
+
 export default function Index({
     karyawans,
     filters = {},
@@ -206,9 +213,13 @@ export default function Index({
                                                     {karyawan.atasan ? (
                                                         karyawan.atasan
                                                             .nama_lengkap
+                                                    ) : isDireksi(karyawan) ? (
+                                                        <span className="text-gray-700">
+                                                            BOD
+                                                        </span>
                                                     ) : (
-                                                        <span className="text-red-400 italic">
-                                                            BOD (Highest)
+                                                        <span className="text-gray-400 italic font-normal">
+                                                            Belum diatur
                                                         </span>
                                                     )}
                                                 </td>
