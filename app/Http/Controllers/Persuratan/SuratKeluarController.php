@@ -39,11 +39,10 @@ class SuratKeluarController extends Controller
             return $surat;
         });
 
+        // Jangan kirim prop 'auth' di sini: props halaman digabung dangkal dengan props shared,
+        // sehingga 'auth' akan menimpa auth.menus dari HandleInertiaRequests (sidebar jadi kosong).
         return Inertia::render('Persuratan/Keluar/Index', [
             'suratKeluars' => $suratKeluars,
-            'auth' => [
-                'user' => $userLogin,
-            ]
         ]);
     }
 

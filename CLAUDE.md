@@ -55,3 +55,6 @@ Docker: `docker-compose up` brings up `app` (php-fpm), nginx on :8000, MySQL 8 (
 
 ### Frontend
 Pages resolve from `resources/js/Pages/**/{Name}.jsx` via `Inertia::render('Folder/Name')`. Layouts in `resources/js/Layouts` (`AuthenticatedLayout`, `AdminLayout`); shared components in `resources/js/Components`; icons from `lucide-react`; `Utils/formatRupiah.js` for currency. Use Ziggy's `route('name')` for URLs.
+
+## Aturan kode
+- Jangan mengirim prop bernama `auth` dari controller ke `Inertia::render`. Prop itu menimpa shared props (`auth.user` dan `auth.menus`) sehingga sidebar kosong. Di frontend, ambil data user dari `usePage().props.auth`.
