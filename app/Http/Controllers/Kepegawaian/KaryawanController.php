@@ -19,12 +19,81 @@ use Illuminate\Support\Facades\Storage; // <-- Untuk upload file
 
 class KaryawanController extends Controller
 {
-    public function index()
+    /** Kunci session untuk URL terakhir halaman daftar (beserta filter/sort/halaman). */
+    private const SESSION_URL_DAFTAR = 'karyawan.index_url';
+
+    /** Kolom yang boleh dipakai sorting (whitelist). */
+    private const KOLOM_SORT = ['nama', 'nik', 'departemen'];
+
+    /** Pilihan jumlah baris per halaman. */
+    private const PILIHAN_PER_HALAMAN = [10, 25, 50];
+
+    public function index(Request $request)
     {
-        $karyawans = Karyawan::with(['departemen', 'jabatan', 'golongan', 'atasan'])->latest()->get();
+        $search = trim((string) $request->query('search', ''));
+        $departemen = $request->query('departemen');
+        $jabatan = $request->query('jabatan');
+        $status = in_array($request->query('status'), ['aktif', 'nonaktif'], true) ? $request->query('status') : null;
+        $sort = in_array($request->query('sort'), self::KOLOM_SORT, true) ? $request->query('sort') : null;
+        $dir = $request->query('dir') === 'desc' ? 'desc' : 'asc';
+        $perPage = in_array((int) $request->query('per_page'), self::PILIHAN_PER_HALAMAN, true)
+            ? (int) $request->query('per_page')
+            : self::PILIHAN_PER_HALAMAN[0];
+
+        $karyawans = Karyawan::with(['departemen', 'jabatan', 'golongan', 'atasan'])
+            ->when($search !== '', function ($query) use ($search) {
+                // Escape wildcard LIKE agar input user diperlakukan sebagai teks biasa
+                $kata = '%' . addcslashes($search, '\\%_') . '%';
+                // Dibungkus satu grup agar orWhere tidak mengabaikan filter lain
+                $query->where(function ($q) use ($kata) {
+                    $q->where('nama_lengkap', 'like', $kata)
+                        ->orWhere('nik_internal', 'like', $kata)
+                        ->orWhere('email_kantor', 'like', $kata);
+                });
+            })
+            ->when(filled($departemen), fn ($query) => $query->where('departemen_id', (int) $departemen))
+            ->when(filled($jabatan), fn ($query) => $query->where('jabatan_id', (int) $jabatan))
+            ->when($status !== null, fn ($query) => $query->where('status_aktif', $status === 'aktif'))
+            ->when($sort === 'nama', fn ($query) => $query->orderBy('nama_lengkap', $dir))
+            ->when($sort === 'nik', fn ($query) => $query->orderBy('nik_internal', $dir))
+            ->when($sort === 'departemen', fn ($query) => $query->orderBy(
+                Departemen::select('nama_departemen')->whereColumn('departemens.id', 'karyawans.departemen_id'),
+                $dir
+            ))
+            // Urutan default (tanpa sort) tetap seperti sebelumnya: terbaru dulu
+            ->when($sort === null, fn ($query) => $query->latest())
+            ->orderBy('karyawans.id', $sort === null ? 'desc' : $dir)
+            ->paginate($perPage)
+            ->withQueryString();
+
+        // Simpan URL daftar agar tombol "Kembali" & redirect setelah update/hapus mempertahankan filter
+        $request->session()->put(self::SESSION_URL_DAFTAR, $request->fullUrl());
+
         return Inertia::render('Kepegawaian/Karyawan/Index', [
-            'karyawans' => $karyawans
+            'karyawans' => $karyawans,
+            'filters' => [
+                'search' => $search,
+                'departemen' => filled($departemen) ? (string) (int) $departemen : '',
+                'jabatan' => filled($jabatan) ? (string) (int) $jabatan : '',
+                'status' => $status ?? '',
+                'sort' => $sort ?? '',
+                'dir' => $sort ? $dir : '',
+                'per_page' => $perPage,
+            ],
+            'pilihanPerHalaman' => self::PILIHAN_PER_HALAMAN,
+            'departemens' => Departemen::orderBy('nama_departemen')->get(['id', 'nama_departemen']),
+            'jabatans' => Jabatan::orderBy('nama_jabatan')->get(['id', 'nama_jabatan']),
         ]);
+    }
+
+    /** URL daftar karyawan terakhir (dengan filter), fallback ke index polos. */
+    private function urlDaftar(): string
+    {
+        $url = session(self::SESSION_URL_DAFTAR);
+        $dasar = route('karyawan.index');
+
+        // Hanya terima URL halaman daftar karyawan sendiri
+        return is_string($url) && ($url === $dasar || str_starts_with($url, $dasar . '?')) ? $url : $dasar;
     }
 
     public function create()
@@ -168,6 +237,7 @@ class KaryawanController extends Controller
         'golongans' => Golongan::orderBy('kode_golongan')->get(),
         'ptkps' => DB::table('master_ptkps')->get(),
         'atasans' => Karyawan::where('status_aktif', true)->where('id', '!=', $id)->orderBy('nama_lengkap')->get(),
+        'kembaliUrl' => $this->urlDaftar(),
     ]);
 }
    public function update(Request $request, $id)
@@ -288,7 +358,7 @@ class KaryawanController extends Controller
             }
 
             DB::commit();
-            return redirect()->route('karyawan.index')->with('success', 'Data Karyawan berhasil diperbarui!');
+            return redirect($this->urlDaftar())->with('success', 'Data Karyawan berhasil diperbarui!');
         } catch (\Exception $e) {
             DB::rollBack();
             return back()->withErrors(['error' => 'Gagal memperbarui data: ' . $e->getMessage()]);
@@ -317,7 +387,7 @@ class KaryawanController extends Controller
             User::where('id', $userId)->delete(); 
 
             DB::commit();
-            return redirect()->route('karyawan.index')->with('success', 'Karyawan dan akun loginnya berhasil dihapus.');
+            return redirect($this->urlDaftar())->with('success', 'Karyawan dan akun loginnya berhasil dihapus.');
         } catch (\Illuminate\Database\QueryException $e) {
             DB::rollBack();
             return back()->withErrors([
@@ -362,6 +432,7 @@ class KaryawanController extends Controller
         'riwayatCuti' => $riwayatCuti,
         'jabatans' => \App\Models\Jabatan::all(),
         'bawahans' => Karyawan::where('atasan_id', $id)->get(),
+        'kembaliUrl' => $this->urlDaftar(),
     ]);
 }
 

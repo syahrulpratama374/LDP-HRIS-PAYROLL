@@ -15,6 +15,7 @@ export default function Edit({
     ptkps = [],
     roles = [],
     atasans = [],
+    kembaliUrl,
 }) {
     const { data, setData, put, processing, errors } = useForm({
         nik_internal: karyawan.nik_internal || "",
@@ -779,7 +780,7 @@ export default function Edit({
 
                             {/* Action Buttons */}
                             <div className="flex justify-end space-x-3 pt-4 border-t">
-                                <Link href={route("karyawan.index")}>
+                                <Link href={kembaliUrl || route("karyawan.index")}>
                                     <SecondaryButton>Batal</SecondaryButton>
                                 </Link>
                                 <PrimaryButton

@@ -9,7 +9,7 @@ import TextInput from "@/Components/TextInput";
 import InputError from "@/Components/InputError";
 import formatRupiah from "@/Utils/formatRupiah";
 
-export default function Show({ karyawan, jabatans = [], bawahans = [] }) {
+export default function Show({ karyawan, jabatans = [], bawahans = [], kembaliUrl }) {
     const [activeTab, setActiveTab] = useState("biodata");
     const [showFormJabatan, setShowFormJabatan] = useState(false);
     const [showFormGaji, setShowFormGaji] = useState(false);
@@ -199,7 +199,7 @@ export default function Show({ karyawan, jabatans = [], bawahans = [] }) {
                             </div>
 
                             <Link
-                                href={route("karyawan.index")}
+                                href={kembaliUrl || route("karyawan.index")}
                                 className="mt-6 w-full"
                             >
                                 <SecondaryButton className="w-full justify-center">
