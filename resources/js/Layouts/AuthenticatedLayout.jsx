@@ -1,5 +1,5 @@
 import { usePage, Link, router } from "@inertiajs/react";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import {
     ChevronDown,
     LayoutDashboard,
@@ -63,7 +63,7 @@ export default function AuthenticatedLayout({
     const page = usePage();
     const { auth } = page.props;
     const user = propUser || auth?.user;
-    const rawMenus = auth?.menus || [];
+    const authMenus = auth?.menus;
 
     // LOGIKA FILTER MENU (TIDAK DIUBAH SAMA SEKALI)
     const userDeptKode = (
@@ -85,7 +85,8 @@ export default function AuthenticatedLayout({
         userDeptName === "ga" ||
         userDeptName === "hc";
 
-    const menus = rawMenus
+    // Di-memo agar referensinya stabil; tanpa ini effect submenu di bawah berjalan tiap render (loop)
+    const menus = useMemo(() => (authMenus || [])
         .map((menu) => {
             const initialChildCount = menu.children ? menu.children.length : 0;
             if (initialChildCount === 0)
@@ -100,7 +101,7 @@ export default function AuthenticatedLayout({
         .filter((menu) => {
             if (menu._hadChildren && menu.children.length === 0) return false;
             return true;
-        });
+        }), [authMenus, isSupportTeam]);
 
     const isMobile = typeof window !== "undefined" && window.innerWidth < 768;
     const [isCollapsed, setIsCollapsed] = useState(isMobile);
@@ -117,7 +118,12 @@ export default function AuthenticatedLayout({
                 if (hasActiveChild) activeSubmenus[menu.id] = true;
             }
         });
-        setOpenSubmenus((prev) => ({ ...prev, ...activeSubmenus }));
+        // Guard: jangan buat objek baru (dan render ulang) jika submenu aktif sudah terbuka semua
+        setOpenSubmenus((prev) =>
+            Object.keys(activeSubmenus).every((id) => prev[id])
+                ? prev
+                : { ...prev, ...activeSubmenus },
+        );
     }, [page.url, menus]);
 
     const prevUrlRef = useRef(page.url);
