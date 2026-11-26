@@ -154,7 +154,8 @@ Route::middleware(['auth', 'verified', 'dynamic.role'])->group(function () {
         Route::get('/layout', [PengaturanLayoutController::class, 'index'])->name('layout.index');
         Route::post('/layout', [PengaturanLayoutController::class, 'store'])->name('layout.store');
 
-        Route::resource('masuk', SuratMasukController::class);
+        // TODO: Surat Masuk belum dibangun, menunggu keputusan ruang lingkup
+        // Route::resource('masuk', SuratMasukController::class);
     });
 
     // --- MODUL APPROVAL CENTER & ADMINISTRASI ---
