@@ -35,8 +35,8 @@ class KaryawanIndexTest extends KeuanganTestCase
         [$this->hc, $hana] = $this->buatUser(3, self::DEPT_FIN);
         $this->ubah($hana, ['nama_lengkap' => 'Hana HC', 'nik_internal' => 'LDP-26001', 'email_kantor' => 'hana@ldp.test']);
 
-        [, $kevin] = $this->buatUser(6, self::DEPT_INFRA);
-        $this->ubah($kevin, ['nama_lengkap' => 'Kevin Tama', 'nik_internal' => '12345678', 'email_kantor' => 'kevin@ldp.test', 'jabatan_id' => 2]);
+        [, $dudu] = $this->buatUser(6, self::DEPT_INFRA);
+        $this->ubah($dudu, ['nama_lengkap' => 'Dudu', 'nik_internal' => 'LDP-26002', 'email_kantor' => 'dudu@ldp.test', 'jabatan_id' => 2]);
 
         [, $budi] = $this->buatUser(6, self::DEPT_INFRA);
         $this->ubah($budi, ['nama_lengkap' => 'Budi Santoso', 'nik_internal' => 'LDP-26003', 'email_kantor' => 'budi@ldp.test', 'status_aktif' => false]);
@@ -69,9 +69,9 @@ class KaryawanIndexTest extends KeuanganTestCase
 
     public function test_cari_nama_mengembalikan_karyawan_yang_tepat(): void
     {
-        $this->bukaIndex(['search' => 'kevin'])->assertInertia(function (Assert $page) {
-            $page->where('karyawans.total', 1)->where('filters.search', 'kevin');
-            $this->assertSame(['Kevin Tama'], $this->namaDi($page));
+        $this->bukaIndex(['search' => 'dudu'])->assertInertia(function (Assert $page) {
+            $page->where('karyawans.total', 1)->where('filters.search', 'dudu');
+            $this->assertSame(['Dudu'], $this->namaDi($page));
         });
     }
 
@@ -99,21 +99,21 @@ class KaryawanIndexTest extends KeuanganTestCase
     {
         // "ldp.test" cocok dengan semua email, tapi filter departemen & status tetap berlaku
         $this->bukaIndex(['search' => 'ldp.test', 'departemen' => self::DEPT_INFRA, 'status' => 'aktif'])
-            ->assertInertia(fn (Assert $page) => $this->assertSame(['Kevin Tama'], $this->namaDi($page)));
+            ->assertInertia(fn (Assert $page) => $this->assertSame(['Dudu'], $this->namaDi($page)));
     }
 
     public function test_filter_jabatan_dan_status(): void
     {
-        $this->bukaIndex(['jabatan' => 2])->assertInertia(fn (Assert $page) => $this->assertSame(['Kevin Tama'], $this->namaDi($page)));
+        $this->bukaIndex(['jabatan' => 2])->assertInertia(fn (Assert $page) => $this->assertSame(['Dudu'], $this->namaDi($page)));
         $this->bukaIndex(['status' => 'nonaktif'])->assertInertia(fn (Assert $page) => $this->assertSame(['Budi Santoso'], $this->namaDi($page)));
     }
 
     public function test_sort_nama_dan_departemen(): void
     {
         $this->bukaIndex(['sort' => 'nama', 'dir' => 'asc'])
-            ->assertInertia(fn (Assert $page) => $this->assertSame(['Budi Santoso', 'Hana HC', 'Kevin Tama'], $this->namaDi($page)));
+            ->assertInertia(fn (Assert $page) => $this->assertSame(['Budi Santoso', 'Dudu', 'Hana HC'], $this->namaDi($page)));
         $this->bukaIndex(['sort' => 'nama', 'dir' => 'desc'])
-            ->assertInertia(fn (Assert $page) => $this->assertSame(['Kevin Tama', 'Hana HC', 'Budi Santoso'], $this->namaDi($page)));
+            ->assertInertia(fn (Assert $page) => $this->assertSame(['Hana HC', 'Dudu', 'Budi Santoso'], $this->namaDi($page)));
         $this->bukaIndex(['sort' => 'departemen', 'dir' => 'asc'])
             ->assertInertia(fn (Assert $page) => $this->assertSame('Hana HC', $this->namaDi($page)[0]));
     }
@@ -148,11 +148,11 @@ class KaryawanIndexTest extends KeuanganTestCase
 
     public function test_url_daftar_disimpan_untuk_tombol_kembali(): void
     {
-        $this->bukaIndex(['search' => 'kevin', 'page' => 1]);
-        $kevinId = DB::table('karyawans')->where('nama_lengkap', 'Kevin Tama')->value('id');
+        $this->bukaIndex(['search' => 'dudu', 'page' => 1]);
+        $duduId = DB::table('karyawans')->where('nama_lengkap', 'Dudu')->value('id');
 
-        $this->actingAs($this->hc)->get(route('karyawan.show', $kevinId))
-            ->assertInertia(fn (Assert $page) => $page->where('kembaliUrl', fn ($url) => str_contains($url, 'search=kevin')));
+        $this->actingAs($this->hc)->get(route('karyawan.show', $duduId))
+            ->assertInertia(fn (Assert $page) => $page->where('kembaliUrl', fn ($url) => str_contains($url, 'search=dudu')));
     }
 
     public function test_flag_is_direksi_dari_kode_jabatan(): void
@@ -164,20 +164,20 @@ class KaryawanIndexTest extends KeuanganTestCase
         $this->bukaIndex()->assertInertia(function (Assert $page) {
             $flag = collect($page->toArray()['props']['karyawans']['data'])->pluck('is_direksi', 'nama_lengkap');
             $this->assertTrue($flag['Wahyu CEO']);
-            $this->assertFalse($flag['Kevin Tama']); // jabatan MGR
+            $this->assertFalse($flag['Dudu']); // jabatan MGR
             $this->assertFalse($flag['Budi Santoso']); // jabatan STF
         });
 
         $this->actingAs($this->hc)->get(route('karyawan.show', $ceo))
             ->assertInertia(fn (Assert $page) => $page->where('karyawan.is_direksi', true));
-        $kevin = DB::table('karyawans')->where('nama_lengkap', 'Kevin Tama')->value('id');
-        $this->actingAs($this->hc)->get(route('karyawan.show', $kevin))
+        $dudu = DB::table('karyawans')->where('nama_lengkap', 'Dudu')->value('id');
+        $this->actingAs($this->hc)->get(route('karyawan.show', $dudu))
             ->assertInertia(fn (Assert $page) => $page->where('karyawan.is_direksi', false));
     }
 
     public function test_role_tanpa_menu_tetap_ditolak(): void
     {
         [$staf] = $this->buatUser(6, self::DEPT_FIN);
-        $this->actingAs($staf)->get(route('karyawan.index', ['search' => 'kevin']))->assertForbidden();
+        $this->actingAs($staf)->get(route('karyawan.index', ['search' => 'dudu']))->assertForbidden();
     }
 }
