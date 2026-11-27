@@ -55,6 +55,48 @@ function getMenuIcon(menu) {
     return Home;
 }
 
+/**
+ * Tentukan satu route_name menu yang aktif untuk route saat ini.
+ * 1. Kecocokan persis didahulukan.
+ * 2. Jika tidak ada, cocokkan prefix (route_name menu tanpa segmen terakhir,
+ *    mis. "karyawan.index" -> "karyawan.") dan pilih prefix terpanjang.
+ *    Jika seri, utamakan menu berakhiran ".index", lalu urutan menu paling atas.
+ */
+function tentukanMenuAktif(currentRouteName, menus) {
+    if (!currentRouteName) return null;
+
+    const daftar = [];
+    menus.forEach((menu) => {
+        if (menu.route_name) daftar.push(menu.route_name);
+        (menu.children || []).forEach((child) => {
+            if (child.route_name) daftar.push(child.route_name);
+        });
+    });
+
+    if (daftar.includes(currentRouteName)) return currentRouteName;
+
+    let terbaik = null;
+    let panjangTerbaik = -1;
+    daftar.forEach((nama) => {
+        const titik = nama.lastIndexOf(".");
+        if (titik <= 0) return;
+        const prefix = nama.slice(0, titik);
+        if (!currentRouteName.startsWith(prefix + ".")) return;
+
+        const lebihPanjang = prefix.length > panjangTerbaik;
+        const seriTapiIndex =
+            prefix.length === panjangTerbaik &&
+            nama.endsWith(".index") &&
+            !terbaik.endsWith(".index");
+        if (lebihPanjang || seriTapiIndex) {
+            terbaik = nama;
+            panjangTerbaik = prefix.length;
+        }
+    });
+
+    return terbaik;
+}
+
 export default function AuthenticatedLayout({
     user: propUser,
     header,
@@ -103,6 +145,13 @@ export default function AuthenticatedLayout({
             return true;
         }), [authMenus, isSupportTeam]);
 
+    // Satu-satunya menu yang dianggap aktif (string, jadi aman sebagai dependensi effect)
+    const currentRouteName = route().current();
+    const activeRouteName = useMemo(
+        () => tentukanMenuAktif(currentRouteName, menus),
+        [currentRouteName, menus],
+    );
+
     const isMobile = typeof window !== "undefined" && window.innerWidth < 768;
     const [isCollapsed, setIsCollapsed] = useState(isMobile);
     const [openSubmenus, setOpenSubmenus] = useState({});
@@ -113,7 +162,8 @@ export default function AuthenticatedLayout({
             if (menu.children && menu.children.length > 0) {
                 const hasActiveChild = menu.children.some(
                     (child) =>
-                        child.route_name && route().current(child.route_name),
+                        child.route_name &&
+                        child.route_name === activeRouteName,
                 );
                 if (hasActiveChild) activeSubmenus[menu.id] = true;
             }
@@ -124,7 +174,7 @@ export default function AuthenticatedLayout({
                 ? prev
                 : { ...prev, ...activeSubmenus },
         );
-    }, [page.url, menus]);
+    }, [page.url, menus, activeRouteName]);
 
     const prevUrlRef = useRef(page.url);
     useEffect(() => {
@@ -203,8 +253,8 @@ export default function AuthenticatedLayout({
 
                         if (!hasChildren) {
                             const isCurrent =
-                                menu.route_name &&
-                                route().current(menu.route_name);
+                                !!menu.route_name &&
+                                menu.route_name === activeRouteName;
                             return (
                                 <Link
                                     key={menu.id}
@@ -214,6 +264,7 @@ export default function AuthenticatedLayout({
                                             : "#"
                                     }
                                     title={isCollapsed ? menu.title : ""}
+                                    aria-current={isCurrent ? "page" : undefined}
                                     className={`group flex items-center gap-3 overflow-hidden rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
                                         isCurrent
                                             ? "bg-white/10 text-[#F3B817]"
@@ -268,10 +319,9 @@ export default function AuthenticatedLayout({
                                         <div className="mt-1 ml-5 space-y-0.5 border-l border-white/10 py-1 pl-3">
                                             {menu.children.map((child) => {
                                                 const isChildCurrent =
-                                                    child.route_name &&
-                                                    route().current(
-                                                        child.route_name,
-                                                    );
+                                                    !!child.route_name &&
+                                                    child.route_name ===
+                                                        activeRouteName;
                                                 return (
                                                     <Link
                                                         key={child.id}
@@ -281,6 +331,11 @@ export default function AuthenticatedLayout({
                                                                       child.route_name,
                                                                   )
                                                                 : "#"
+                                                        }
+                                                        aria-current={
+                                                            isChildCurrent
+                                                                ? "page"
+                                                                : undefined
                                                         }
                                                         className={`block truncate rounded-lg px-2 py-1.5 text-[13px] transition-colors ${
                                                             isChildCurrent
