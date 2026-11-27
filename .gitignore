@@ -31,9 +31,10 @@ AI_CONTEXT.md
 
 docs_la/
 
-CLAUDE.md
 # Dump/backup database lokal (jangan ikut ter-commit)
 *.sql
 
 # Metadata unduhan Windows (WSL)
 *:Zone.Identifier
+# Playwright CLI output (may contain credentials)
+.playwright-cli/
