@@ -5,43 +5,125 @@ namespace App\Http\Controllers;
 use App\Models\Aset;
 use App\Models\Karyawan;
 use Illuminate\Http\Request;
-use Inertia\Inertia;
 use Illuminate\Support\Facades\Storage;
+use Inertia\Inertia;
 use SimpleSoftwareIO\QrCode\Facades\QrCode;
 
 class AsetController extends Controller
 {
+    /** Kunci session untuk URL daftar aset terakhir (dengan filter). */
+    private const SESSION_URL_DAFTAR = 'aset.index_url';
+
+    /** Kolom yang boleh dipakai untuk sorting (nama param => kolom DB). */
+    private const KOLOM_SORT = [
+        'kode' => 'kode_aset',
+        'nama' => 'nama_aset',
+        'kategori' => 'kategori',
+        'harga' => 'harga_beli',
+        'status' => 'status',
+    ];
+
+    private const PILIHAN_PER_HALAMAN = [10, 25, 50];
+
+    private const KATEGORI = ['Elektronik', 'Kendaraan', 'Furniture', 'Lisensi'];
+
+    private const STATUS = ['Tersedia', 'Dipakai', 'Rusak', 'Maintenance'];
+
     // [ADMIN / GA] Menampilkan Dasbor Manajemen Aset
     public function index(Request $request)
     {
-        $query = Aset::with('penanggungJawab.departemen')->orderBy('created_at', 'desc');
+        $search = trim((string) $request->query('search', ''));
+        $kategori = in_array($request->query('kategori'), self::KATEGORI, true) ? $request->query('kategori') : null;
+        $status = in_array($request->query('status'), self::STATUS, true) ? $request->query('status') : null;
+        $pemegang = $this->filterPemegang($request->query('pemegang'));
+        $sort = array_key_exists((string) $request->query('sort'), self::KOLOM_SORT) ? $request->query('sort') : null;
+        $dir = $request->query('dir') === 'desc' ? 'desc' : 'asc';
+        $perPage = in_array((int) $request->query('per_page'), self::PILIHAN_PER_HALAMAN, true)
+            ? (int) $request->query('per_page')
+            : self::PILIHAN_PER_HALAMAN[0];
 
-        if ($request->has('search')) {
-            $search = $request->search;
-            $query->where('nama_aset', 'like', "%{$search}%")
-                  ->orWhere('kode_aset', 'like', "%{$search}%");
-        }
+        $asets = Aset::with('penanggungJawab.departemen')
+            ->when($search !== '', function ($query) use ($search) {
+                // Escape wildcard LIKE agar input user diperlakukan sebagai teks biasa
+                $kata = '%'.addcslashes($search, '\\%_').'%';
+                // Dibungkus satu grup agar orWhere tidak mengabaikan filter lain
+                $query->where(function ($q) use ($kata) {
+                    $q->where('nama_aset', 'like', $kata)
+                        ->orWhere('kode_aset', 'like', $kata)
+                        ->orWhereHas('penanggungJawab', fn ($k) => $k->where('nama_lengkap', 'like', $kata));
+                });
+            })
+            ->when($kategori !== null, fn ($query) => $query->where('kategori', $kategori))
+            ->when($status !== null, fn ($query) => $query->where('status', $status))
+            ->when($pemegang === 'gudang', fn ($query) => $query->whereNull('penanggung_jawab_id'))
+            ->when($pemegang === 'ditugaskan', fn ($query) => $query->whereNotNull('penanggung_jawab_id'))
+            ->when(is_int($pemegang), fn ($query) => $query->where('penanggung_jawab_id', $pemegang))
+            ->when($sort !== null, fn ($query) => $query->orderBy(self::KOLOM_SORT[$sort], $dir))
+            // Urutan default (tanpa sort) tetap seperti sebelumnya: terbaru dulu
+            ->when($sort === null, fn ($query) => $query->latest())
+            ->orderBy('asets.id', $sort === null ? 'desc' : $dir)
+            ->paginate($perPage)
+            ->withQueryString();
 
-        $asets = $query->paginate(15)->withQueryString();
+        // Simpan URL daftar agar tombol "Batal" & redirect setelah update/hapus mempertahankan filter
+        $request->session()->put(self::SESSION_URL_DAFTAR, $request->fullUrl());
 
         return Inertia::render('Aset/Index', [
             'asets' => $asets,
-            'filters' => $request->only('search')
+            'filters' => [
+                'search' => $search,
+                'kategori' => $kategori ?? '',
+                'status' => $status ?? '',
+                'pemegang' => $pemegang === null ? '' : (string) $pemegang,
+                'sort' => $sort ?? '',
+                'dir' => $sort ? $dir : '',
+                'per_page' => $perPage,
+            ],
+            'pilihanPerHalaman' => self::PILIHAN_PER_HALAMAN,
+            'kategoris' => self::KATEGORI,
+            'statuses' => self::STATUS,
+            // Hanya karyawan yang sedang memegang aset, agar dropdown tetap pendek
+            'pemegangs' => Karyawan::whereIn('id', Aset::whereNotNull('penanggung_jawab_id')->select('penanggung_jawab_id'))
+                ->orderBy('nama_lengkap')
+                ->get(['id', 'nama_lengkap']),
         ]);
+    }
+
+    /**
+     * Normalisasi filter pemegang: 'gudang', 'ditugaskan', id karyawan, atau null (semua).
+     */
+    private function filterPemegang(mixed $nilai): string|int|null
+    {
+        if (in_array($nilai, ['gudang', 'ditugaskan'], true)) {
+            return $nilai;
+        }
+
+        return is_string($nilai) && ctype_digit($nilai) && (int) $nilai > 0 ? (int) $nilai : null;
+    }
+
+    /** URL daftar aset terakhir (dengan filter), fallback ke index polos. */
+    private function urlDaftar(): string
+    {
+        $url = session(self::SESSION_URL_DAFTAR);
+        $dasar = route('admin.aset.index');
+
+        // Hanya terima URL halaman daftar aset sendiri
+        return is_string($url) && ($url === $dasar || str_starts_with($url, $dasar.'?')) ? $url : $dasar;
     }
 
     // [ADMIN / GA] Menampilkan Form Tambah Aset
     public function create()
     {
         $karyawans = Karyawan::with('departemen')->where('status_aktif', true)->get();
-        
+
         return Inertia::render('Aset/Create', [
-            'karyawans' => $karyawans
+            'karyawans' => $karyawans,
+            'kembaliUrl' => $this->urlDaftar(),
         ]);
     }
 
     // [ADMIN / GA] Menyimpan Aset & Mencetak QR Code Otomatis
-   // [ADMIN / GA] Menyimpan Aset & Mencetak QR Code Otomatis
+    // [ADMIN / GA] Menyimpan Aset & Mencetak QR Code Otomatis
     public function store(Request $request)
     {
         $request->validate([
@@ -57,7 +139,7 @@ class AsetController extends Controller
         $tahun = date('Y');
         $lastAset = Aset::whereYear('created_at', $tahun)->latest('id')->first();
         $urutan = $lastAset ? ($lastAset->id + 1) : 1;
-        $kodeAset = 'AST-' . $tahun . '-' . str_pad($urutan, 4, '0', STR_PAD_LEFT);
+        $kodeAset = 'AST-'.$tahun.'-'.str_pad($urutan, 4, '0', STR_PAD_LEFT);
 
         $aset = Aset::create(array_merge($request->all(), [
             'kode_aset' => $kodeAset,
@@ -66,11 +148,11 @@ class AsetController extends Controller
         // --- PERUBAHAN DI SINI: MENCETAK LINK URL BUKAN TEKS MENTAH ---
         // Kita mencetak URL route 'aset.scan' ke dalam QR Code
         $qrContent = route('aset.scan', $kodeAset);
-        
-        $qrFileName = 'qr_codes/' . $kodeAset . '.svg';
-        
-        $qrImage = \SimpleSoftwareIO\QrCode\Facades\QrCode::size(300)->generate($qrContent);
-        \Illuminate\Support\Facades\Storage::disk('public')->put($qrFileName, $qrImage);
+
+        $qrFileName = 'qr_codes/'.$kodeAset.'.svg';
+
+        $qrImage = QrCode::size(300)->generate($qrContent);
+        Storage::disk('public')->put($qrFileName, $qrImage);
 
         $aset->update(['qr_code_path' => $qrFileName]);
 
@@ -83,7 +165,7 @@ class AsetController extends Controller
         $aset = Aset::with('penanggungJawab.departemen')->where('kode_aset', $kode_aset)->firstOrFail();
 
         return Inertia::render('Aset/Scan', [
-            'aset' => $aset
+            'aset' => $aset,
         ]);
     }
 
@@ -91,10 +173,11 @@ class AsetController extends Controller
     {
         $aset = Aset::findOrFail($id);
         $karyawans = Karyawan::with('departemen')->where('status_aktif', true)->get();
-        
+
         return Inertia::render('Aset/Edit', [
             'aset' => $aset,
-            'karyawans' => $karyawans
+            'karyawans' => $karyawans,
+            'kembaliUrl' => $this->urlDaftar(),
         ]);
     }
 
@@ -116,22 +199,21 @@ class AsetController extends Controller
 
         $aset->update($dataValid);
 
-        return redirect()->route('admin.aset.index')->with('success', 'Data Aset berhasil diperbarui!');
+        return redirect($this->urlDaftar())->with('success', 'Data Aset berhasil diperbarui!');
     }
 
     // [ADMIN / GA] Menghapus Data Aset & File QR Code
     public function destroy($id)
     {
         $aset = Aset::findOrFail($id);
-        
+
         // Hapus file SVG dari storage agar server tidak penuh
         if ($aset->qr_code_path) {
             Storage::disk('public')->delete($aset->qr_code_path);
         }
-        
+
         $aset->delete();
 
-        return redirect()->route('admin.aset.index')->with('success', 'Aset dan QR Code berhasil dihapus permanen!');
+        return redirect($this->urlDaftar())->with('success', 'Aset dan QR Code berhasil dihapus permanen!');
     }
-
 }

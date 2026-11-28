@@ -3,7 +3,7 @@ import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout";
 import { Head, Link, useForm } from "@inertiajs/react";
 import InputRupiah from "@/Components/InputRupiah";
 
-export default function Edit({ aset, karyawans }) {
+export default function Edit({ aset, karyawans, kembaliUrl }) {
     // 1. Inisialisasi useForm dengan data bawaan dari database
     const { data, setData, put, processing, errors } = useForm({
         nama_aset: aset.nama_aset || "",
@@ -197,7 +197,7 @@ export default function Edit({ aset, karyawans }) {
 
                             <div className="flex justify-end space-x-3 pt-6">
                                 <Link
-                                    href={route("admin.aset.index")}
+                                    href={kembaliUrl || route("admin.aset.index")}
                                     className="px-4 py-2 bg-gray-100 text-gray-700 font-bold rounded-lg hover:bg-gray-200 transition"
                                 >
                                     Batal
