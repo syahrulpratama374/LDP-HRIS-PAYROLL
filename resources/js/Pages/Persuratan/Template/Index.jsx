@@ -123,7 +123,7 @@ export default function Index({ auth, templates, jabatans }) {
                     </div>
 
                     {/* TABEL DAFTAR TEMPLATE */}
-                    <div className="bg-white shadow sm:rounded-lg overflow-hidden border">
+                    <div className="bg-white shadow sm:rounded-lg overflow-x-auto border">
                         <table className="min-w-full divide-y divide-gray-200 text-sm">
                             <thead className="bg-gray-50">
                                 <tr>
