@@ -160,9 +160,10 @@ class MenuSeeder extends Seeder
             5 => array_merge($ess, [
                 'admin.cuti.index', 'admin.lembur.index', 'spj.menunggu', 'admin.spj.index', 'admin.pinjaman.index',
                 'admin.delegasi.index', 'admin.kinerja.index', 'absensi.index', 'jadwal-shift.index',
+                'admin.ticket.index', // hanya tampil/boleh untuk departemen HC (Gate tangani-it-ticket)
             ]),
-            // Karyawan: hanya ESS
-            6 => $ess,
+            // Karyawan: ESS (+ Monitoring IT Ticket, hanya tampil/boleh untuk departemen HC/GA)
+            6 => array_merge($ess, ['admin.ticket.index']),
         ];
 
         foreach ($akses as $roleId => $routes) {

@@ -107,43 +107,10 @@ export default function AuthenticatedLayout({
     const user = propUser || auth?.user;
     const authMenus = auth?.menus;
 
-    // LOGIKA FILTER MENU (TIDAK DIUBAH SAMA SEKALI)
-    const userDeptKode = (
-        user?.karyawan?.departemen?.kode_departemen || ""
-    ).toUpperCase();
-    const userDeptName = (
-        user?.karyawan?.departemen?.nama_departemen || ""
-    ).toLowerCase();
-    const userRoleName = user?.role?.nama_role || "";
-
-    const isSupportTeam =
-        userRoleName === "Admin" ||
-        ["IT", "GA", "HC", "HR"].includes(userDeptKode) ||
-        userDeptName.includes("information technology") ||
-        userDeptName.includes("general affair") ||
-        userDeptName.includes("human capital") ||
-        userDeptName.includes("human resource") ||
-        userDeptName === "it" ||
-        userDeptName === "ga" ||
-        userDeptName === "hc";
-
+    // Menu sudah disaring di server (HandleInertiaRequests), termasuk "Monitoring IT Ticket"
+    // yang hanya dikirim ke penangan tiket (Gate `tangani-it-ticket`).
     // Di-memo agar referensinya stabil; tanpa ini effect submenu di bawah berjalan tiap render (loop)
-    const menus = useMemo(() => (authMenus || [])
-        .map((menu) => {
-            const initialChildCount = menu.children ? menu.children.length : 0;
-            if (initialChildCount === 0)
-                return { ...menu, _hadChildren: false };
-            const filteredChildren = menu.children.filter((child) => {
-                if (child.route_name === "admin.ticket.index" && !isSupportTeam)
-                    return false;
-                return true;
-            });
-            return { ...menu, children: filteredChildren, _hadChildren: true };
-        })
-        .filter((menu) => {
-            if (menu._hadChildren && menu.children.length === 0) return false;
-            return true;
-        }), [authMenus, isSupportTeam]);
+    const menus = useMemo(() => authMenus || [], [authMenus]);
 
     // Satu-satunya menu yang dianggap aktif (string, jadi aman sebagai dependensi effect)
     const currentRouteName = route().current();

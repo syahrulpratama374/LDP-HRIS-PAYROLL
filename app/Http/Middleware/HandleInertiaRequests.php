@@ -2,9 +2,12 @@
 
 namespace App\Http\Middleware;
 
-use Illuminate\Http\Request;
-use Inertia\Middleware;
+use App\Models\ItTicket;
 use App\Models\Menu;
+use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Gate;
+use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
 {
@@ -36,6 +39,8 @@ class HandleInertiaRequests extends Middleware
                 }])
                 ->orderBy('order', 'asc')
                 ->get();
+
+            $userMenus = $this->saringMenuTiket($userMenus, Gate::forUser($user)->allows('tangani-it-ticket'));
         }
 
         return [
@@ -50,5 +55,30 @@ class HandleInertiaRequests extends Middleware
                 'warning' => fn () => $request->session()->get('warning'),
             ],
         ];
+    }
+
+    /**
+     * Menu "Monitoring IT Ticket" hanya untuk penangan tiket (Gate `tangani-it-ticket`, aturan yang
+     * sama dengan controller). Grup yang tidak menyisakan submenu ikut dibuang.
+     *
+     * @param  Collection<int, Menu>  $menus
+     * @return Collection<int, Menu>
+     */
+    private function saringMenuTiket($menus, bool $bolehTangani)
+    {
+        if ($bolehTangani) {
+            return $menus;
+        }
+
+        return $menus
+            ->map(function (Menu $menu) {
+                $semula = $menu->children->count();
+                $sisa = $menu->children->reject(fn (Menu $anak) => $anak->route_name === ItTicket::ROUTE_MONITORING)->values();
+                $menu->setRelation('children', $sisa);
+
+                return ($semula > 0 && $sisa->isEmpty()) || $menu->route_name === ItTicket::ROUTE_MONITORING ? null : $menu;
+            })
+            ->filter()
+            ->values();
     }
 }
