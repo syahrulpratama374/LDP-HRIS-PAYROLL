@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\Schema;
 
 /**
  * Master data dasar (idempoten — aman dijalankan berulang):
- * departemen legacy, jenjang jabatan + tunjangan jabatan, dan golongan + gaji pokok.
+ * departemen dasar (FIN), jenjang jabatan + tunjangan jabatan, dan golongan + gaji pokok.
  * Struktur organisasi LDP 2026 (departemen riil & karyawan) ada di LdpStrukturSeeder.
  */
 class MasterDataSeeder extends Seeder
@@ -35,10 +35,9 @@ class MasterDataSeeder extends Seeder
     {
         $now = now();
 
-        // 1. Departemen legacy (departemen riil LDP 2026 dibuat di LdpStrukturSeeder)
+        // 1. Departemen dasar (departemen riil LDP 2026 dibuat di LdpStrukturSeeder).
+        // IT dan HRD lama sudah dihapus (2026-11-28): IT Ticket ditangani tim GA di HC, HRD = HC.
         foreach ([
-            'IT' => 'Information Technology (IT)',
-            'HRD' => 'Human Resources (HR)',
             'FIN' => 'Finance & Accounting',
         ] as $kode => $nama) {
             $this->upsert('departemens', ['kode_departemen' => $kode], ['nama_departemen' => $nama], $now);

@@ -11,7 +11,7 @@ use Illuminate\Database\Seeder;
  *
  * Aman diulang: hanya MEMBUAT unit yang belum ada (kunci: kode). Unit yang sudah ada tidak diubah
  * sama sekali, jadi perubahan manual di DB tidak tertimpa.
- * Departemen INF, CRE, BRO, SLS (dan departemen lama IT, HRD) sengaja tidak dipetakan:
+ * Departemen INF, CRE, BRO, SLS sengaja tidak dipetakan:
  * pembuat dari departemen itu memilih penerbit secara manual.
  */
 class UnitPenerbitSuratSeeder extends Seeder
@@ -23,7 +23,7 @@ class UnitPenerbitSuratSeeder extends Seeder
         'LDP-FIN' => ['Finance', 'FIN'],
         'LDP-OPM' => ['Operation & Maintenance', 'OPM'],
         'LDP-GP' => ['Government & Partnership', 'GOV'],
-        'LDP-IPR' => ['Iprime', null],
+        'LDP-IPR' => ['Iprime', 'IPR'],
         'LDP-CORP' => ['Corporate', null],
     ];
 

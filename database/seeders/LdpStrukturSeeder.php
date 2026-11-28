@@ -30,6 +30,7 @@ class LdpStrukturSeeder extends Seeder
         'BOD' => ['Board of Directors', false],
         'CRE' => ['Artistic & Creative', false],
         'SLS' => ['Sales & Marketing', false],
+        'IPR' => ['Sales & IPrime', false],
         'HC' => ['Human Capital', false],
         'GOV' => ['Government & Partnership', false],
         'FIN' => ['Finance & Accounting', false],
@@ -53,8 +54,8 @@ class LdpStrukturSeeder extends Seeder
      * username => [nama, jabatan di bagan, role_id, departemen, jenjang, atasan (username)]
      * Role: 2 Direktur, 3 HC, 4 Finance, 5 Supervisor, 6 Karyawan.
      */
-    /** Posisi "Head"/officer berjenjang MGR yang memakai tarif SPJ Staff. */
-    public const KATEGORI_TARIF_STAFF = ['fahla', 'mikha', 'elvira'];
+    /** Posisi "Head" berjenjang MGR yang memakai tarif SPJ Staff. */
+    public const KATEGORI_TARIF_STAFF = ['fahla', 'mikha'];
 
     public const STRUKTUR = [
         // --- TOP MANAGEMENT ---
@@ -66,8 +67,8 @@ class LdpStrukturSeeder extends Seeder
         'staff.cre1' => ['Staff Creative 1', 'Staff Pelaksana', 6, 'CRE', 'STF', 'fahla'],
 
         // --- SALES & MARKETING ---
-        'mikha' => ['Mikha Kristiana', 'Head of Sales & IPrime', 5, 'SLS', 'MGR', 'md'],
-        'staff.iprime1' => ['Staff IPrime 1', 'Staff Pelaksana', 6, 'SLS', 'STF', 'mikha'],
+        'mikha' => ['Mikha Kristiana', 'Head of Sales & IPrime', 5, 'IPR', 'MGR', 'md'],
+        'staff.iprime1' => ['Staff IPrime 1', 'Staff Pelaksana', 6, 'IPR', 'STF', 'mikha'],
         'sulistyanto' => ['Sulistyanto', 'Manager Sales & Marketing', 5, 'SLS', 'MGR', 'md'],
         'staff.sls1' => ['Staff Sales 1', 'Staff Pelaksana', 6, 'SLS', 'STF', 'sulistyanto'],
 
@@ -99,7 +100,7 @@ class LdpStrukturSeeder extends Seeder
 
         // --- INFRA & BACKBONE ---
         'ridwan' => ['M. Ridwan Nur', 'Manager of Infra & Backbone', 5, 'INF', 'MGR', 'md'],
-        'bagusdwi' => ['Bagus Dwi N', 'Wk. OPM Manager', 5, 'INF', 'WKM', 'ridwan'],
+        'bagusdwi' => ['Bagus Dwi N', 'Wakil Manager Infra & Backbone', 5, 'INF', 'WKM', 'ridwan'],
         'staff.wkopm1' => ['Staff Wk OPM 1', 'Staff Pelaksana', 6, 'INF', 'STF', 'bagusdwi'],
         'abi' => ['Abi Yoga', 'SPV Backbone', 5, 'INF', 'SPV', 'bagusdwi'],
         'staff.bb1' => ['Staff Backbone 1', 'Staff Pelaksana', 6, 'INF', 'STF', 'abi'],
@@ -107,7 +108,8 @@ class LdpStrukturSeeder extends Seeder
         'staff.dist1' => ['Staff Distribution 1', 'Staff Pelaksana', 6, 'INF', 'STF', 'puguh'],
 
         // --- BUSINESS RELATION ---
-        'elvira' => ['Elvira Savitri', 'Business Relation Officer', 5, 'BRO', 'MGR', 'md'],
+        // Officer/Staf (jawaban kantor 2026-11-28), tetap role Supervisor karena atasan staff.bro1
+        'elvira' => ['Elvira Savitri', 'Business Relation Officer', 5, 'BRO', 'STF', 'md'],
         'staff.bro1' => ['Staff Business Relation 1', 'Staff Pelaksana', 6, 'BRO', 'STF', 'elvira'],
     ];
 

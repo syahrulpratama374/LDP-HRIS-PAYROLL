@@ -63,7 +63,7 @@ class SeederPersuratanTest extends TestCase
 
     public function test_unit_penerbit_idempoten_terpetakan_ke_departemen_dan_tidak_menimpa(): void
     {
-        foreach (['BOD', 'HC', 'FIN', 'OPM', 'GOV', 'INF', 'CRE', 'BRO', 'SLS'] as $kode) {
+        foreach (['BOD', 'HC', 'FIN', 'OPM', 'GOV', 'INF', 'CRE', 'BRO', 'SLS', 'IPR'] as $kode) {
             DB::table('departemens')->insert(['kode_departemen' => $kode, 'nama_departemen' => $kode, 'is_wajib_logbook' => false]);
         }
         $dept = fn ($k) => DB::table('departemens')->where('kode_departemen', $k)->value('id');
@@ -73,6 +73,7 @@ class SeederPersuratanTest extends TestCase
         $this->assertSame(7, UnitPenerbitSurat::count());
         $this->assertSame($dept('GOV'), UnitPenerbitSurat::where('kode', 'LDP-GP')->value('departemen_id'));
         $this->assertSame($dept('BOD'), UnitPenerbitSurat::where('kode', 'LDP-DIR')->value('departemen_id'));
+        $this->assertSame($dept('IPR'), UnitPenerbitSurat::where('kode', 'LDP-IPR')->value('departemen_id'));
         $this->assertNull(UnitPenerbitSurat::where('kode', 'LDP-CORP')->value('departemen_id'));
         foreach (['INF', 'CRE', 'BRO', 'SLS'] as $k) {
             $this->assertFalse(UnitPenerbitSurat::where('departemen_id', $dept($k))->exists(), $k);
