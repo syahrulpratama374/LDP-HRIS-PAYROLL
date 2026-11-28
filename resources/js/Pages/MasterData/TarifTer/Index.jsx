@@ -1,6 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
-import { Head, useForm } from '@inertiajs/react';
+import { Head, router, useForm } from '@inertiajs/react';
+import TableToolbar, { FilterSelect } from '@/Components/TableToolbar';
+import Pagination from '@/Components/Pagination';
 import InputRupiah from "@/Components/InputRupiah";
 import PrimaryButton from '@/Components/PrimaryButton';
 import SecondaryButton from '@/Components/SecondaryButton';
@@ -11,7 +13,40 @@ import TextInput from '@/Components/TextInput';
 import InputError from '@/Components/InputError';
 import formatRupiah from '@/Utils/formatRupiah';
 
-export default function Index({ tarifs }) {
+export default function Index({
+    tarifs,
+    filters = {},
+    brutoDicari = null,
+    pilihanPerHalaman = [25, 50, 100],
+    kategoris = ['A', 'B', 'C'],
+}) {
+    const daftar = tarifs?.data ?? [];
+    const adaFilterAktif = Boolean(filters.search || filters.kategori);
+
+    // Kirim parameter ke server; parameter kosong dibuang. Setiap perubahan filter kembali ke halaman 1.
+    const muatUlang = (perubahan) => {
+        const params = { ...filters, ...perubahan };
+        if (Number(params.per_page) === pilihanPerHalaman[0]) delete params.per_page;
+        Object.keys(params).forEach((k) => {
+            if (params[k] === '' || params[k] === null || params[k] === undefined) {
+                delete params[k];
+            }
+        });
+
+        router.get(route('tarif-ter.index'), params, {
+            preserveState: true,
+            preserveScroll: true,
+            replace: true,
+        });
+    };
+
+    // Jika halaman saat ini melebihi halaman terakhir (mis. setelah hapus), pindah ke halaman terakhir
+    useEffect(() => {
+        if (tarifs && daftar.length === 0 && tarifs.current_page > tarifs.last_page) {
+            muatUlang({ page: tarifs.last_page });
+        }
+    }, [tarifs?.current_page, tarifs?.last_page, daftar.length]); // eslint-disable-line react-hooks/exhaustive-deps
+
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [isEditMode, setIsEditMode] = useState(false);
     const [editId, setEditId] = useState(null);
@@ -70,10 +105,33 @@ export default function Index({ tarifs }) {
             <div className="py-12">
                 <div className="max-w-7xl mx-auto sm:px-6 lg:px-8">
                     <div className="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">
-                        <div className="flex justify-between items-center mb-4">
+                        <div className="flex flex-wrap justify-between items-center gap-3 mb-4">
                             <h3 className="text-lg font-bold text-gray-700">Tarif Efektif Rata-rata (PP 58/2023)</h3>
                             <PrimaryButton onClick={() => openModal()}>+ Tambah Tarif</PrimaryButton>
                         </div>
+
+                        <TableToolbar
+                            search={filters.search ?? ''}
+                            onSearch={(search) => muatUlang({ search })}
+                            searchPlaceholder="Cari bruto bulanan, mis. 5000000"
+                            hasActiveFilters={adaFilterAktif}
+                            onReset={() => muatUlang({ search: '', kategori: '' })}
+                        >
+                            <FilterSelect
+                                label="Kategori TER"
+                                placeholder="Semua kategori"
+                                value={filters.kategori ?? ''}
+                                onChange={(kategori) => muatUlang({ kategori })}
+                                options={kategoris.map((k) => ({ value: k, label: `Kategori ${k}` }))}
+                            />
+                        </TableToolbar>
+
+                        {brutoDicari !== null && (
+                            <p className="mb-3 rounded-md border border-indigo-100 bg-indigo-50 px-3 py-2 text-sm text-indigo-800">
+                                Menampilkan baris tarif yang berlaku untuk bruto bulanan{' '}
+                                <span className="font-semibold">{formatRupiah(brutoDicari)}</span> di setiap kategori.
+                            </p>
+                        )}
 
                         <div className="overflow-x-auto">
                             <table className="w-full text-sm text-left text-gray-500 border">
@@ -87,8 +145,8 @@ export default function Index({ tarifs }) {
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {tarifs.length > 0 ? (
-                                        tarifs.map((t) => (
+                                    {daftar.length > 0 ? (
+                                        daftar.map((t) => (
                                             <tr key={t.id} className="bg-white border-b hover:bg-gray-50">
                                                 <td className="px-6 py-4 border-r text-center font-bold text-gray-900">{t.kategori}</td>
                                                 <td className="px-6 py-4 border-r text-right">{formatRupiah(t.batas_bawah)}</td>
@@ -102,12 +160,34 @@ export default function Index({ tarifs }) {
                                         ))
                                     ) : (
                                         <tr>
-                                            <td colSpan="5" className="px-6 py-4 text-center text-gray-500">Belum ada data tarif TER.</td>
+                                            <td colSpan="5" className="px-6 py-4 text-center text-gray-500">
+                                                {adaFilterAktif ? (
+                                                    <>
+                                                        Tidak ada tarif TER yang cocok dengan pencarian atau filter.{' '}
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => muatUlang({ search: '', kategori: '' })}
+                                                            className="font-semibold text-indigo-600 hover:underline"
+                                                        >
+                                                            Reset filter
+                                                        </button>
+                                                    </>
+                                                ) : (
+                                                    'Belum ada data tarif TER.'
+                                                )}
+                                            </td>
                                         </tr>
                                     )}
                                 </tbody>
                             </table>
                         </div>
+
+                        <Pagination
+                            paginator={tarifs}
+                            itemLabel="baris tarif"
+                            perPageOptions={pilihanPerHalaman}
+                            onPerPageChange={(per_page) => muatUlang({ per_page })}
+                        />
                     </div>
                 </div>
             </div>
