@@ -124,7 +124,18 @@ export default function Index({ spjs, filter = {}, statusList = [], jumlahMenung
                                     {spjs.data.length === 0 && (
                                         <tr>
                                             <td colSpan={6} className="px-4 py-10 text-center text-gray-400">
-                                                Belum ada SPJ. Klik "+ Buat SPJ" untuk mengajukan perjalanan dinas.
+                                                {filter.menunggu ? (
+                                                    <>
+                                                        <div className="font-semibold text-gray-500">
+                                                            {filter.cari || filter.status
+                                                                ? "Tidak ada SPJ menunggu persetujuan Anda yang cocok dengan pencarian."
+                                                                : "Tidak ada SPJ yang menunggu persetujuan Anda."}
+                                                        </div>
+                                                        <div className="mt-1 text-xs">SPJ yang perlu Anda tinjau akan muncul di sini.</div>
+                                                    </>
+                                                ) : (
+                                                    'Belum ada SPJ. Klik "+ Buat SPJ" untuk mengajukan perjalanan dinas.'
+                                                )}
                                             </td>
                                         </tr>
                                     )}
