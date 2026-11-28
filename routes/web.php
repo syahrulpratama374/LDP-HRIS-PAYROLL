@@ -271,3 +271,12 @@ Route::middleware(['auth', 'verified', 'dynamic.role'])->group(function () {
 }); // <-- Kurung penutup untuk grup utama middleware dynamic.role
 
 require __DIR__ . '/auth.php';
+
+// =========================================================================
+// 4. FALLBACK 404 (HARUS PALING AKHIR)
+// =========================================================================
+// Agar URL yang tidak dikenal tetap melewati middleware 'web' (session & Inertia),
+// sehingga halaman 404 bisa menampilkan sidebar untuk pengguna yang sudah login.
+Route::fallback(function () {
+    abort(404);
+});
