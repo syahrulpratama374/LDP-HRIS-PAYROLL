@@ -216,7 +216,8 @@ export default function IndexCuti({ auth, riwayatCuti, saldoCuti = { hak_cuti_ta
                                     <th className="px-5 py-3">Periode</th>
                                     <th className="px-5 py-3 text-center">Durasi</th>
                                     <th className="px-5 py-3 text-center">Status</th>
-                                    <th className="px-5 py-3 text-center">Aksi</th> {/* Diubah ke center agar tidak mepet kanan */}
+                                    {/* Diubah ke center agar tidak mepet kanan */}
+                                    <th className="px-5 py-3 text-center">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-gray-100 bg-white">
