@@ -2,9 +2,12 @@ import React, { useState } from "react";
 import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout";
 import { Head, router, useForm, Link, usePage } from "@inertiajs/react";
 import formatRupiah from "@/Utils/formatRupiah";
+import formatPeriode from "@/Utils/formatPeriode";
+import { useConfirmDialog } from "@/Components/ConfirmDialog";
 
 export default function Index({ payrolls, filters }) {
     const { flash, errors } = usePage().props;
+    const [dialogKonfirmasi, mintaKonfirmasi] = useConfirmDialog();
     const [bulanTampil, setBulanTampil] = useState(
         filters.bulan || new Date().getMonth() + 1,
     );
@@ -32,45 +35,74 @@ export default function Index({ payrolls, filters }) {
 
     const handleGenerate = (e) => {
         e.preventDefault();
-        if (
-            confirm(
-                `Aksi ini akan menyedot semua data kehadiran, Lembur, SPJ, dan Kasbon Karyawan untuk dikalkulasi menjadi Gaji. Lanjutkan?`,
-            )
-        ) {
-            post(route("admin.payroll.generate"), {
-                onSuccess: () => {
-                    setBulanTampil(data.periode_bulan);
-                    setTahunTampil(data.periode_tahun);
-                    router.get(route("admin.payroll.index"), {
-                        bulan: data.periode_bulan,
-                        tahun: data.periode_tahun,
-                    });
-                },
-            });
-        }
+        mintaKonfirmasi({
+            title: `Generate payroll ${formatPeriode(data.periode_bulan, data.periode_tahun)}?`,
+            message: (
+                <>
+                    Data kehadiran, lembur, SPJ, dan kasbon karyawan akan
+                    dikalkulasi menjadi gaji untuk periode{" "}
+                    <span className="font-bold text-indigo-600">
+                        {formatPeriode(data.periode_bulan, data.periode_tahun)}
+                    </span>
+                    .
+                </>
+            ),
+            confirmLabel: "Ya, Generate",
+            onConfirm: () =>
+                post(route("admin.payroll.generate"), {
+                    onSuccess: () => {
+                        setBulanTampil(data.periode_bulan);
+                        setTahunTampil(data.periode_tahun);
+                        router.get(route("admin.payroll.index"), {
+                            bulan: data.periode_bulan,
+                            tahun: data.periode_tahun,
+                        });
+                    },
+                }),
+        });
     };
 
-    const handleFinalize = (id, nama) => {
-        if (
-            confirm(
-                `Terbitkan slip gaji untuk ${nama}? Karyawan akan bisa melihat dan mengunduh slip PDF di dasbornya.`,
-            )
-        ) {
-            router.post(route("admin.payroll.finalize", id));
-        }
+    const handleFinalize = (payroll) => {
+        const nama = payroll.karyawan.nama_lengkap;
+        mintaKonfirmasi({
+            title: "Terbitkan slip gaji?",
+            message: (
+                <>
+                    Slip gaji{" "}
+                    <span className="font-bold text-indigo-600">{nama}</span>
+                    {payroll.periode_bulan &&
+                        ` periode ${formatPeriode(payroll.periode_bulan, payroll.periode_tahun)}`}{" "}
+                    akan diterbitkan. Karyawan akan bisa melihat dan mengunduh
+                    slip PDF di dasbornya.
+                </>
+            ),
+            confirmLabel: "Ya, Terbitkan",
+            variant: "success",
+            onConfirm: () =>
+                router.post(route("admin.payroll.finalize", payroll.id)),
+        });
     };
 
     const handleFinalizeAll = () => {
-        if (
-            confirm(
-                `Terbitkan SEMUA slip gaji berstatus Draft pada periode ${bulanTampil}/${tahunTampil}?`,
-            )
-        ) {
-            router.post(route("admin.payroll.finalizeAll"), {
-                periode_bulan: bulanTampil,
-                periode_tahun: tahunTampil,
-            });
-        }
+        mintaKonfirmasi({
+            title: "Terbitkan semua slip gaji Draft?",
+            message: (
+                <>
+                    Semua slip gaji berstatus Draft pada periode{" "}
+                    <span className="font-bold text-indigo-600">
+                        {formatPeriode(bulanTampil, tahunTampil)}
+                    </span>{" "}
+                    akan diterbitkan sekaligus.
+                </>
+            ),
+            confirmLabel: "Ya, Terbitkan Semua",
+            variant: "success",
+            onConfirm: () =>
+                router.post(route("admin.payroll.finalizeAll"), {
+                    periode_bulan: bulanTampil,
+                    periode_tahun: tahunTampil,
+                }),
+        });
     };
 
     const openDetailModal = (payroll) => {
@@ -285,9 +317,7 @@ export default function Index({ payrolls, filters }) {
                                                         <button
                                                             onClick={() =>
                                                                 handleFinalize(
-                                                                    p.id,
-                                                                    p.karyawan
-                                                                        .nama_lengkap,
+                                                                    p,
                                                                 )
                                                             }
                                                             className="bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold py-1.5 px-3 rounded shadow transition"
@@ -309,6 +339,8 @@ export default function Index({ payrolls, filters }) {
                     </div>
                 </div>
             </div>
+
+            {dialogKonfirmasi}
 
             {/* Modal Detail Slip Gaji */}
             {showDetailModal && selectedPayroll && (

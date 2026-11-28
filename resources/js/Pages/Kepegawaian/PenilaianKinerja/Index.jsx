@@ -1,12 +1,29 @@
 import React from "react";
 import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout";
 import { Head, Link, router } from "@inertiajs/react";
+import { useConfirmDialog } from "@/Components/ConfirmDialog";
+import formatPeriode from "@/Utils/formatPeriode";
 
 export default function Index({ penilaians }) {
-    const handleDelete = (id) => {
-        if (confirm("Yakin ingin menghapus data penilaian ini?")) {
-            router.delete(route("admin.kinerja.destroy", id));
-        }
+    const [dialogKonfirmasi, mintaKonfirmasi] = useConfirmDialog();
+
+    const handleDelete = (p) => {
+        mintaKonfirmasi({
+            title: "Hapus penilaian KPI?",
+            message: (
+                <>
+                    Penilaian KPI{" "}
+                    <span className="font-bold text-indigo-600">
+                        {p.karyawan?.nama_lengkap}
+                    </span>{" "}
+                    periode {formatPeriode(p.periode_bulan, p.periode_tahun)}{" "}
+                    akan dihapus. Tindakan ini tidak dapat dibatalkan.
+                </>
+            ),
+            confirmLabel: "Ya, Hapus",
+            variant: "danger",
+            onConfirm: () => router.delete(route("admin.kinerja.destroy", p.id)),
+        });
     };
 
     const getPredikat = (skor) => {
@@ -127,7 +144,7 @@ export default function Index({ penilaians }) {
                                                         <button
                                                             onClick={() =>
                                                                 handleDelete(
-                                                                    p.id,
+                                                                    p,
                                                                 )
                                                             }
                                                             className="text-red-600 hover:text-red-900 font-bold text-sm"
@@ -145,6 +162,7 @@ export default function Index({ penilaians }) {
                     </div>
                 </div>
             </div>
+            {dialogKonfirmasi}
         </AuthenticatedLayout>
     );
 }

@@ -4,6 +4,7 @@ import { Head, Link, router, usePage } from "@inertiajs/react";
 import PrimaryButton from "@/Components/PrimaryButton";
 import formatRupiah from "@/Utils/formatRupiah";
 import { formatRentangTanggal, WARNA_STATUS_SPJ } from "@/Utils/spj";
+import { useConfirmDialog } from "@/Components/ConfirmDialog";
 
 export default function Index({ spjs, filter = {}, statusList = [], jumlahMenungguSaya = 0 }) {
     const { flash, errors } = usePage().props;
@@ -16,16 +17,35 @@ export default function Index({ spjs, filter = {}, statusList = [], jumlahMenung
             { preserveState: true, replace: true },
         );
 
+    const [dialogKonfirmasi, mintaKonfirmasi] = useConfirmDialog();
+
+    const keteranganSpj = (spj) => (
+        <>
+            SPJ ke{" "}
+            <span className="font-bold text-indigo-600">
+                {spj.kota}, {spj.provinsi}
+            </span>{" "}
+            ({formatRentangTanggal(spj.tgl_berangkat, spj.tgl_pulang)})
+        </>
+    );
+
     const ajukan = (spj) => {
-        if (confirm("Ajukan SPJ ini? Setelah diajukan, SPJ tidak bisa diubah.")) {
-            router.post(route("spj.ajukan", spj.id), {}, { preserveScroll: true });
-        }
+        mintaKonfirmasi({
+            title: "Ajukan SPJ?",
+            message: <>{keteranganSpj(spj)} akan diajukan. Setelah diajukan, SPJ tidak bisa diubah.</>,
+            confirmLabel: "Ya, Ajukan",
+            onConfirm: () => router.post(route("spj.ajukan", spj.id), {}, { preserveScroll: true }),
+        });
     };
 
     const hapus = (spj) => {
-        if (confirm("Hapus draf SPJ ini?")) {
-            router.delete(route("spj.destroy", spj.id), { preserveScroll: true });
-        }
+        mintaKonfirmasi({
+            title: "Hapus draf SPJ?",
+            message: <>Draf {keteranganSpj(spj)} akan dihapus. Tindakan ini tidak dapat dibatalkan.</>,
+            confirmLabel: "Ya, Hapus",
+            variant: "danger",
+            onConfirm: () => router.delete(route("spj.destroy", spj.id), { preserveScroll: true }),
+        });
     };
 
     return (
@@ -187,6 +207,7 @@ export default function Index({ spjs, filter = {}, statusList = [], jumlahMenung
                     </div>
                 </div>
             </div>
+            {dialogKonfirmasi}
         </AuthenticatedLayout>
     );
 }

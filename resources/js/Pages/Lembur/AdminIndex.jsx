@@ -1,26 +1,43 @@
 import React from "react";
 import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout";
 import { Head, router } from "@inertiajs/react";
+import { useConfirmDialog } from "@/Components/ConfirmDialog";
 
 export default function AdminIndex({ lemburs }) {
-    // Menerima parameter tambahan namaKaryawan agar dialog konfirmasi lebih personal
-    const handleApproval = (id, status, namaKaryawan) => {
-        if (
-            confirm(
-                `Apakah Anda yakin ingin ${status.toUpperCase()} pengajuan lembur dari ${namaKaryawan}?`,
-            )
-        ) {
+    const [dialogKonfirmasi, mintaKonfirmasi] = useConfirmDialog();
+
+    const handleApproval = (lembur, status) => {
+        const setuju = status === "Disetujui";
+        mintaKonfirmasi({
+            title: setuju
+                ? "Setujui pengajuan lembur?"
+                : "Tolak pengajuan lembur?",
+            message: (
+                <>
+                    Lembur{" "}
+                    <span className="font-bold text-indigo-600">
+                        {lembur.karyawan?.nama_lengkap}
+                    </span>{" "}
+                    pada{" "}
+                    {new Date(lembur.tanggal).toLocaleDateString("id-ID")}{" "}
+                    ({lembur.jam_mulai} - {lembur.jam_selesai}) akan{" "}
+                    {setuju ? "disetujui" : "ditolak"}.
+                </>
+            ),
+            confirmLabel: setuju ? "Ya, Setujui" : "Ya, Tolak",
+            variant: setuju ? "success" : "danger",
             // Menggunakan metode PATCH agar standar dengan Approval Cuti
-            router.patch(
-                route("admin.lembur.status", id),
-                {
-                    status_approval: status,
-                },
-                {
-                    preserveScroll: true,
-                },
-            );
-        }
+            onConfirm: () =>
+                router.patch(
+                    route("admin.lembur.status", lembur.id),
+                    {
+                        status_approval: status,
+                    },
+                    {
+                        preserveScroll: true,
+                    },
+                ),
+        });
     };
 
     return (
@@ -149,11 +166,8 @@ export default function AdminIndex({ lemburs }) {
                                                             <button
                                                                 onClick={() =>
                                                                     handleApproval(
-                                                                        lembur.id,
+                                                                        lembur,
                                                                         "Disetujui",
-                                                                        lembur
-                                                                            .karyawan
-                                                                            ?.nama_lengkap,
                                                                     )
                                                                 }
                                                                 className="bg-green-500 hover:bg-green-600 text-white p-2 rounded shadow transition"
@@ -164,11 +178,8 @@ export default function AdminIndex({ lemburs }) {
                                                             <button
                                                                 onClick={() =>
                                                                     handleApproval(
-                                                                        lembur.id,
+                                                                        lembur,
                                                                         "Ditolak",
-                                                                        lembur
-                                                                            .karyawan
-                                                                            ?.nama_lengkap,
                                                                     )
                                                                 }
                                                                 className="bg-red-500 hover:bg-red-600 text-white p-2 rounded shadow transition"
@@ -192,6 +203,7 @@ export default function AdminIndex({ lemburs }) {
                     </div>
                 </div>
             </div>
+            {dialogKonfirmasi}
         </AuthenticatedLayout>
     );
 }
