@@ -1,4 +1,4 @@
-import AdminLayout from "@/Layouts/AdminLayout";
+import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout";
 import { Head, Link, usePage } from "@inertiajs/react";
 import {
     Users,
@@ -121,10 +121,10 @@ export default function Dashboard({ kpi, sebaranDepartemen, komposisiPayroll, pe
     const totalPending = jumlahPending.cuti + jumlahPending.lembur + jumlahPending.kasbon;
 
     return (
-        <AdminLayout>
+        <AuthenticatedLayout>
             <Head title="Dashboard" />
 
-            <div className="-m-4 sm:-m-6 lg:-m-8 p-4 sm:p-6 lg:p-8 bg-[#F8FAFC] min-h-full">
+            <div className="p-4 sm:p-6 lg:p-8 bg-[#F8FAFC] min-h-full">
                 <div className="max-w-7xl mx-auto space-y-6">
                     {/* ===== HEADER SAPAAN ===== */}
                     <section
@@ -323,7 +323,7 @@ export default function Dashboard({ kpi, sebaranDepartemen, komposisiPayroll, pe
                     </section>
                 </div>
             </div>
-        </AdminLayout>
+        </AuthenticatedLayout>
     );
 }
 
