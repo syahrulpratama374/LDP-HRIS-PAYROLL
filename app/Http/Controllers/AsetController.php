@@ -103,7 +103,8 @@ class AsetController extends Controller
     {
         $aset = Aset::findOrFail($id);
 
-        $request->validate([
+        // Hanya field yang divalidasi yang disimpan, agar kode_aset dan qr_code_path tidak bisa diubah lewat request
+        $dataValid = $request->validate([
             'nama_aset' => 'required|string|max:150',
             'kategori' => 'required|in:Elektronik,Kendaraan,Furniture,Lisensi',
             'tgl_beli' => 'nullable|date',
@@ -113,7 +114,7 @@ class AsetController extends Controller
             'status' => 'required|in:Tersedia,Dipakai,Rusak,Maintenance',
         ]);
 
-        $aset->update($request->all());
+        $aset->update($dataValid);
 
         return redirect()->route('admin.aset.index')->with('success', 'Data Aset berhasil diperbarui!');
     }
