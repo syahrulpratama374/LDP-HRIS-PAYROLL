@@ -81,6 +81,11 @@ class LdpStrukturSeederTest extends TestCase
         $this->assertSame($this->karyawan('ridwan')->id, $bagus->atasan_id);
         $this->assertSame($bagus->id, $this->karyawan('abi')->atasan_id);
         $this->assertSame($bagus->id, $this->karyawan('puguh')->atasan_id);
+
+        // Akun uji bawahan Bagus mengikuti nama unit (username tetap)
+        $this->assertSame('Staff Infra & Backbone 1', $this->karyawan('staff.wkopm1')->nama_lengkap);
+        $this->assertSame('Staff Infra & Backbone 1', User::where('username', 'staff.wkopm1')->value('name'));
+        $this->assertSame($bagus->id, $this->karyawan('staff.wkopm1')->atasan_id);
     }
 
     public function test_koreksi_jenjang_menimpa_riwayat_gaji_awal_tanpa_baris_baru(): void

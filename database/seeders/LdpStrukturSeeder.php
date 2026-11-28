@@ -101,7 +101,7 @@ class LdpStrukturSeeder extends Seeder
         // --- INFRA & BACKBONE ---
         'ridwan' => ['M. Ridwan Nur', 'Manager of Infra & Backbone', 5, 'INF', 'MGR', 'md'],
         'bagusdwi' => ['Bagus Dwi N', 'Wakil Manager Infra & Backbone', 5, 'INF', 'WKM', 'ridwan'],
-        'staff.wkopm1' => ['Staff Wk OPM 1', 'Staff Pelaksana', 6, 'INF', 'STF', 'bagusdwi'],
+        'staff.wkopm1' => ['Staff Infra & Backbone 1', 'Staff Pelaksana', 6, 'INF', 'STF', 'bagusdwi'],
         'abi' => ['Abi Yoga', 'SPV Backbone', 5, 'INF', 'SPV', 'bagusdwi'],
         'staff.bb1' => ['Staff Backbone 1', 'Staff Pelaksana', 6, 'INF', 'STF', 'abi'],
         'puguh' => ['Puguh Umar', 'SPV Distribution', 5, 'INF', 'SPV', 'bagusdwi'],
