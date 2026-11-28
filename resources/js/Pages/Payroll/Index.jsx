@@ -110,7 +110,7 @@ export default function Index({ payrolls, filters }) {
                     <div className="bg-white shadow-sm sm:rounded-lg p-6 flex flex-col md:flex-row justify-between items-center gap-4 border-l-4 border-indigo-600">
                         <form
                             onSubmit={handleFilter}
-                            className="flex items-center space-x-2"
+                            className="flex flex-wrap md:flex-nowrap items-center gap-2"
                         >
                             <span className="text-sm font-medium text-gray-700">
                                 Tampilkan Data:
@@ -149,7 +149,7 @@ export default function Index({ payrolls, filters }) {
 
                         <form
                             onSubmit={handleGenerate}
-                            className="flex items-center space-x-2 bg-indigo-50 p-2 rounded-lg border border-indigo-100"
+                            className="flex flex-wrap md:flex-nowrap items-center gap-2 bg-indigo-50 p-2 rounded-lg border border-indigo-100"
                         >
                             <span className="text-sm font-medium text-indigo-900">
                                 Hitung Otomatis:

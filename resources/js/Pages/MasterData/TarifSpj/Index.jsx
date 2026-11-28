@@ -161,7 +161,7 @@ export default function Index({ tarifs = [], karyawans = [], kategoriList = [], 
                                     </button>
                                 ))}
                             </div>
-                            <div className="flex items-center gap-2 pb-2">
+                            <div className="flex flex-wrap items-center gap-2 pb-2">
                                 <TextInput
                                     value={cari}
                                     onChange={(e) => setCari(e.target.value)}
