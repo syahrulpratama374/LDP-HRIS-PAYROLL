@@ -155,6 +155,26 @@ export default function AuthenticatedLayout({
     const isMobile = typeof window !== "undefined" && window.innerWidth < 768;
     const [isCollapsed, setIsCollapsed] = useState(isMobile);
     const [openSubmenus, setOpenSubmenus] = useState({});
+    // Layar di bawah breakpoint md (768px): sidebar disembunyikan dan dibuka sebagai overlay lewat tombol ☰
+    const [layarHp, setLayarHp] = useState(isMobile);
+
+    useEffect(() => {
+        const mq = window.matchMedia("(max-width: 767.98px)");
+        const perbarui = () => setLayarHp(mq.matches);
+        perbarui();
+        mq.addEventListener("change", perbarui);
+        return () => mq.removeEventListener("change", perbarui);
+    }, []);
+
+    // Esc menutup overlay sidebar di HP (desktop tidak terpengaruh)
+    useEffect(() => {
+        if (!layarHp || isCollapsed) return;
+        const tutupDenganEsc = (e) => {
+            if (e.key === "Escape") setIsCollapsed(true);
+        };
+        window.addEventListener("keydown", tutupDenganEsc);
+        return () => window.removeEventListener("keydown", tutupDenganEsc);
+    }, [layarHp, isCollapsed]);
 
     useEffect(() => {
         const activeSubmenus = {};
@@ -185,6 +205,10 @@ export default function AuthenticatedLayout({
     }, [page.url]);
 
     const toggleSidebar = () => setIsCollapsed((v) => !v);
+    // Memilih menu di HP selalu menutup overlay, termasuk bila URL-nya sama dengan halaman saat ini
+    const tutupDiHp = () => {
+        if (layarHp) setIsCollapsed(true);
+    };
     const toggleSubmenu = (menuId) => {
         setOpenSubmenus((prev) => ({ ...prev, [menuId]: !prev[menuId] }));
     };
@@ -208,10 +232,14 @@ export default function AuthenticatedLayout({
             `}</style>
 
             {/* ================= SIDEBAR ================= */}
+            {/* Di bawah md: tersembunyi saat diciutkan, overlay tetap (fixed) saat dibuka. Di md ke atas: sama seperti sebelumnya */}
             <aside
+                id="sidebar-utama"
                 className={`${
-                    isCollapsed ? "w-20" : "absolute z-50 w-64 md:relative"
-                } h-full flex shrink-0 flex-col bg-[#2A164E] text-white transition-[width] duration-300 ease-in-out`}
+                    isCollapsed
+                        ? "hidden w-20 md:flex"
+                        : "fixed inset-y-0 left-0 z-50 flex w-64 md:relative"
+                } h-full shrink-0 flex-col bg-[#2A164E] text-white transition-[width] duration-300 ease-in-out`}
             >
                 {/* HEADER LOGO */}
                 <div className="relative flex h-16 shrink-0 items-center border-b border-white/10 px-4">
@@ -231,6 +259,7 @@ export default function AuthenticatedLayout({
                     <button
                         type="button"
                         onClick={toggleSidebar}
+                        aria-label={isCollapsed ? "Lebarkan sidebar" : "Ciutkan sidebar"}
                         className={`absolute top-1/2 -translate-y-1/2 rounded-lg p-2 text-white/60 transition-colors hover:bg-white/10 hover:text-white ${
                             isCollapsed ? "right-4" : "right-3"
                         }`}
@@ -265,6 +294,7 @@ export default function AuthenticatedLayout({
                                     }
                                     title={isCollapsed ? menu.title : ""}
                                     aria-current={isCurrent ? "page" : undefined}
+                                    onClick={tutupDiHp}
                                     className={`group flex items-center gap-3 overflow-hidden rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
                                         isCurrent
                                             ? "bg-white/10 text-[#F3B817]"
@@ -337,6 +367,7 @@ export default function AuthenticatedLayout({
                                                                 ? "page"
                                                                 : undefined
                                                         }
+                                                        onClick={tutupDiHp}
                                                         className={`block truncate rounded-lg px-2 py-1.5 text-[13px] transition-colors ${
                                                             isChildCurrent
                                                                 ? "text-[#F3B817] font-semibold"
@@ -372,10 +403,11 @@ export default function AuthenticatedLayout({
             </aside>
 
             {/* Backdrop Mobile */}
-            {isMobile && !isCollapsed && (
+            {layarHp && !isCollapsed && (
                 <div
                     className="fixed inset-0 z-40 bg-black/50 md:hidden"
                     onClick={() => setIsCollapsed(true)}
+                    aria-hidden="true"
                 />
             )}
 
@@ -385,8 +417,12 @@ export default function AuthenticatedLayout({
                 <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between border-b border-gray-200 bg-white px-4 sm:px-6 lg:px-8">
                     <div className="flex items-center gap-3">
                         <button
+                            type="button"
                             onClick={toggleSidebar}
-                            className="md:hidden text-gray-500 hover:text-[#2A164E]"
+                            aria-label="Buka menu"
+                            aria-controls="sidebar-utama"
+                            aria-expanded={!isCollapsed}
+                            className="shrink-0 md:hidden text-gray-500 hover:text-[#2A164E]"
                         >
                             <Menu className="h-6 w-6" />
                         </button>
