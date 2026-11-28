@@ -116,20 +116,6 @@ export default function Index({ auth, suratKeluars }) {
                                                 (a) => a.status === "Menunggu",
                                             );
 
-                                        const userJabatanId =
-                                            auth?.user?.karyawan?.jabatan_id ||
-                                            user?.karyawan?.jabatan_id ||
-                                            user?.jabatan_id;
-
-                                        // Cek Wewenang Persetujuan (atau Super Admin bypass)
-                                        const isMyTurn =
-                                            (activeStep &&
-                                                Number(userJabatanId) ===
-                                                    Number(
-                                                        activeStep.jabatan_id,
-                                                    )) ||
-                                            auth?.user?.role_id === 1;
-
                                         return (
                                             <tr
                                                 key={surat.id}
@@ -208,8 +194,8 @@ export default function Index({ auth, suratKeluars }) {
                                                         </button>
 
                                                         {/* TOMBOL PERSETUJUAN */}
+                                                        {/* can_approve dari server sudah mencakup jabatan, delegasi, dan eskalasi */}
                                                         {surat.can_approve &&
-                                                            isMyTurn &&
                                                             surat.status !==
                                                                 "Terbit" && (
                                                                 <button
@@ -400,6 +386,38 @@ export default function Index({ auth, suratKeluars }) {
                                                                 )}
                                                             </p>
                                                         )}
+                                                        {appr.status !==
+                                                            "Menunggu" &&
+                                                            appr.catatan && (
+                                                                <p
+                                                                    className={`mt-1.5 ${
+                                                                        appr.catatan.includes(
+                                                                            "Dieskalasi",
+                                                                        )
+                                                                            ? "rounded border border-amber-200 bg-amber-50 px-2 py-1 text-amber-800"
+                                                                            : "text-gray-500"
+                                                                    }`}
+                                                                >
+                                                                    {
+                                                                        appr.catatan
+                                                                    }
+                                                                </p>
+                                                            )}
+                                                        {appr.status ===
+                                                            "Menunggu" &&
+                                                            selectedSurat.eskalasi_aktif &&
+                                                            appr.id ===
+                                                                selectedSurat.approvals.find(
+                                                                    (a) =>
+                                                                        a.status ===
+                                                                        "Menunggu",
+                                                                )?.id && (
+                                                                <p className="mt-1.5 rounded border border-amber-200 bg-amber-50 px-2 py-1 text-amber-800">
+                                                                    {
+                                                                        selectedSurat.eskalasi_aktif
+                                                                    }
+                                                                </p>
+                                                            )}
                                                     </div>
                                                 </div>
                                             ),
