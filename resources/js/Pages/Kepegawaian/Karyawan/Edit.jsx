@@ -10,6 +10,7 @@ export default function Edit({
     ptkps = [],
     atasans = [],
     kembaliUrl,
+    data_sensitif: dataSensitif = {},
 }) {
     const form = useForm({
         nik_internal: karyawan.nik_internal || "",
@@ -32,11 +33,12 @@ export default function Edit({
         nama_kontak_darurat: karyawan.nama_kontak_darurat || "",
         no_telp_darurat: karyawan.no_telp_darurat || "",
         atasan_id: karyawan.atasan_id || "",
-        no_ktp: karyawan.no_ktp || "",
-        npwp: karyawan.npwp || "",
-        no_rek_bca: karyawan.no_rek_bca || "",
-        no_bpjs_kesehatan: karyawan.no_bpjs_kesehatan || "",
-        no_bpjs_ketenagakerjaan: karyawan.no_bpjs_ketenagakerjaan || "",
+        // Data sensitif mulai kosong: server hanya mengirim versi tersamar; kosong saat simpan = nilai lama tetap
+        no_ktp: "",
+        npwp: "",
+        no_rek_bca: "",
+        no_bpjs_kesehatan: "",
+        no_bpjs_ketenagakerjaan: "",
         status_aktif: karyawan.status_aktif === 1 || karyawan.status_aktif === true,
 
         // Hanya field form yang dikirim; id dipakai server untuk meng-update baris lama di tempat
@@ -44,7 +46,7 @@ export default function Edit({
             id: k.id,
             jenis_relasi: k.jenis_relasi || "",
             nama_anggota: k.nama_anggota || "",
-            nik_keluarga: k.nik_keluarga || "",
+            nik_keluarga: "",
             tgl_lahir: k.tgl_lahir || "",
             jenis_kelamin: k.jenis_kelamin || "",
             status_tanggungan_bpjs: k.status_tanggungan_bpjs === 1 || k.status_tanggungan_bpjs === true,
@@ -67,6 +69,7 @@ export default function Edit({
                 atasans={atasans.filter((a) => a.id !== karyawan.id)}
                 kembaliUrl={kembaliUrl}
                 namaKaryawan={karyawan.nama_lengkap}
+                dataSensitif={dataSensitif}
             />
         </AuthenticatedLayout>
     );

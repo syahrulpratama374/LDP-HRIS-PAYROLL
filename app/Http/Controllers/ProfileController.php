@@ -2,9 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Kepegawaian\DataSensitifKaryawan;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Redirect;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
@@ -20,17 +20,19 @@ class ProfileController extends Controller
         // 1. Ambil data user beserta relasi Karyawan-nya (untuk ditampilkan sebagai Read-Only)
         // Pastikan model User sudah memiliki relasi public function karyawan()
         $user = $request->user()->load([
-            'karyawan.departemen', 
-            'karyawan.jabatan', 
-            'karyawan.atasan', 
-            'karyawan.golongan'
+            'karyawan.departemen',
+            'karyawan.jabatan',
+            'karyawan.atasan',
+            'karyawan.golongan',
         ]);
 
         return Inertia::render('Profile/Edit', [
             'status' => session('status'),
             'user' => $user,
             // Kita kirimkan objek karyawan secara terpisah agar mudah dipanggil di React
-            'karyawan' => $user->karyawan, 
+            'karyawan' => $user->karyawan,
+            // Data sensitif milik sendiri, hanya versi tersamar (Admin/Direktur tanpa data karyawan: null)
+            'data_sensitif' => $user->karyawan ? DataSensitifKaryawan::ringkasan($user->karyawan->load('keluargas')) : null,
         ]);
     }
 
@@ -76,13 +78,13 @@ class ProfileController extends Controller
             }
 
             $file = $request->file('foto_profil');
-            $fileName = 'avatar_' . $karyawan->nik_internal . '_' . time() . '.' . $file->getClientOriginalExtension();
-            
+            $fileName = 'avatar_'.$karyawan->nik_internal.'_'.time().'.'.$file->getClientOriginalExtension();
+
             // Simpan ke folder yang sama dengan HRD
             $filePath = $file->storeAs('profil_karyawan', $fileName, 'public');
 
             $karyawan->update([
-                'foto_profil' => '/storage/' . $filePath
+                'foto_profil' => '/storage/'.$filePath,
             ]);
         }
 

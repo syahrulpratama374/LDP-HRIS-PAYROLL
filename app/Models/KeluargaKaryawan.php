@@ -21,6 +21,13 @@ class KeluargaKaryawan extends Model
         'status_tanggungan_bpjs',
     ];
 
+    /**
+     * NIK keluarga tidak pernah ikut serialisasi (lihat DataSensitifKaryawan).
+     *
+     * @var list<string>
+     */
+    protected $hidden = ['nik_keluarga_encrypted'];
+
     /** Boolean agar simpan ulang dengan nilai sama tidak dianggap perubahan. */
     protected $casts = [
         'status_tanggungan_bpjs' => 'boolean',

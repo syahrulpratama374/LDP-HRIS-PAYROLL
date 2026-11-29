@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import SecondaryButton from "@/Components/SecondaryButton";
 import TextInput from "@/Components/TextInput";
+import NilaiSensitif from "@/Components/NilaiSensitif";
 import { useConfirmDialog } from "@/Components/ConfirmDialog";
 import InputTanggalLahir from "./InputTanggalLahir";
 import PilihAtasan from "./PilihAtasan";
@@ -173,6 +174,7 @@ export default function FormKaryawan({
     atasans = [],
     kembaliUrl,
     namaKaryawan = null,
+    dataSensitif = {},
 }) {
     const { data, setData, errors, processing, isDirty, clearErrors } = form;
     const isEdit = mode === "edit";
@@ -320,6 +322,20 @@ export default function FormKaryawan({
 
     const tglBergabungTerbaca = formatTanggalPanjang(data.tgl_bergabung);
     const digitKtp = (data.no_ktp || "").replace(/\D/g, "").length;
+
+    /** Edit: placeholder & bantuan untuk field sensitif (nomor lengkap tidak pernah dikirim server). */
+    const placeholderSensitif = (info) =>
+        info?.status === "ada" ? info.tersamar : info?.status === "tidak_terbaca" ? "Tidak terbaca" : "Belum diisi";
+    const bantuanSensitif = (info, teksDasar = null) =>
+        isEdit ? (
+            <>
+                Tersimpan: <NilaiSensitif data={info} />. Kosongkan bila tidak diubah.
+                {teksDasar ? ` ${teksDasar}` : ""}
+            </>
+        ) : (
+            teksDasar
+        );
+    const ktpWajib = !isEdit || (dataSensitif.no_ktp?.status ?? "kosong") === "kosong";
 
     const props = (kunci, extra = {}) => ({
         id: idField(kunci),
@@ -838,11 +854,18 @@ export default function FormKaryawan({
                                                 name={nama("nik_keluarga")}
                                                 label="NIK (KTP/KK)"
                                                 error={err("nik_keluarga")}
-                                                bantuan="Disimpan terenkripsi."
+                                                bantuan={
+                                                    kel.id
+                                                        ? bantuanSensitif(dataSensitif.keluarga?.[kel.id])
+                                                        : "Disimpan terenkripsi."
+                                                }
                                             >
                                                 <TextInput
                                                     id={idField(nama("nik_keluarga"))}
                                                     inputMode="numeric"
+                                                    placeholder={
+                                                        kel.id ? placeholderSensitif(dataSensitif.keluarga?.[kel.id]) : undefined
+                                                    }
                                                     className="mt-1 block w-full text-sm"
                                                     value={kel.nik_keluarga || ""}
                                                     onChange={(e) => ubahKeluarga(idx, "nik_keluarga", e.target.value)}
@@ -892,23 +915,38 @@ export default function FormKaryawan({
                         <Field
                             name="no_ktp"
                             label="No. KTP (NIK)"
-                            wajib
+                            wajib={ktpWajib}
                             error={errors.no_ktp}
-                            bantuan={`16 digit sesuai KTP. Terisi ${digitKtp}/16 digit.`}
+                            bantuan={
+                                isEdit && !data.no_ktp
+                                    ? bantuanSensitif(dataSensitif.no_ktp)
+                                    : `16 digit sesuai KTP. Terisi ${digitKtp}/16 digit.`
+                            }
                         >
                             <div className="relative">
                                 <TextInput
                                     {...props("no_ktp")}
                                     inputMode="numeric"
                                     autoComplete="off"
+                                    placeholder={isEdit ? placeholderSensitif(dataSensitif.no_ktp) : undefined}
                                     className={kelasInput("no_ktp") + " pr-9"}
                                 />
                                 <Lock className="pointer-events-none absolute right-3 top-1/2 mt-0.5 h-4 w-4 -translate-y-1/2 text-gray-300" />
                             </div>
                         </Field>
-                        <Field name="npwp" label="NPWP" error={errors.npwp} bantuan="15 atau 16 digit, boleh dengan titik/strip.">
+                        <Field
+                            name="npwp"
+                            label="NPWP"
+                            error={errors.npwp}
+                            bantuan={bantuanSensitif(dataSensitif.npwp, "15 atau 16 digit, boleh dengan titik/strip.")}
+                        >
                             <div className="relative">
-                                <TextInput {...props("npwp")} autoComplete="off" className={kelasInput("npwp") + " pr-9"} />
+                                <TextInput
+                                    {...props("npwp")}
+                                    autoComplete="off"
+                                    placeholder={isEdit ? placeholderSensitif(dataSensitif.npwp) : undefined}
+                                    className={kelasInput("npwp") + " pr-9"}
+                                />
                                 <Lock className="pointer-events-none absolute right-3 top-1/2 mt-0.5 h-4 w-4 -translate-y-1/2 text-gray-300" />
                             </div>
                         </Field>
@@ -916,23 +954,30 @@ export default function FormKaryawan({
                             name="no_rek_bca"
                             label="No. Rekening BCA"
                             error={errors.no_rek_bca}
-                            bantuan="Rekening tujuan transfer gaji."
+                            bantuan={bantuanSensitif(dataSensitif.no_rek_bca, "Rekening tujuan transfer gaji.")}
                         >
                             <div className="relative">
                                 <TextInput
                                     {...props("no_rek_bca")}
                                     inputMode="numeric"
                                     autoComplete="off"
+                                    placeholder={isEdit ? placeholderSensitif(dataSensitif.no_rek_bca) : undefined}
                                     className={kelasInput("no_rek_bca") + " pr-9"}
                                 />
                                 <Lock className="pointer-events-none absolute right-3 top-1/2 mt-0.5 h-4 w-4 -translate-y-1/2 text-gray-300" />
                             </div>
                         </Field>
-                        <Field name="no_bpjs_kesehatan" label="No. BPJS Kesehatan" error={errors.no_bpjs_kesehatan}>
+                        <Field
+                            name="no_bpjs_kesehatan"
+                            label="No. BPJS Kesehatan"
+                            error={errors.no_bpjs_kesehatan}
+                            bantuan={bantuanSensitif(dataSensitif.no_bpjs_kesehatan)}
+                        >
                             <TextInput
                                 {...props("no_bpjs_kesehatan")}
                                 inputMode="numeric"
                                 autoComplete="off"
+                                placeholder={isEdit ? placeholderSensitif(dataSensitif.no_bpjs_kesehatan) : undefined}
                                 className={kelasInput("no_bpjs_kesehatan")}
                             />
                         </Field>
@@ -940,11 +985,13 @@ export default function FormKaryawan({
                             name="no_bpjs_ketenagakerjaan"
                             label="No. BPJS Ketenagakerjaan"
                             error={errors.no_bpjs_ketenagakerjaan}
+                            bantuan={bantuanSensitif(dataSensitif.no_bpjs_ketenagakerjaan)}
                         >
                             <TextInput
                                 {...props("no_bpjs_ketenagakerjaan")}
                                 inputMode="numeric"
                                 autoComplete="off"
+                                placeholder={isEdit ? placeholderSensitif(dataSensitif.no_bpjs_ketenagakerjaan) : undefined}
                                 className={kelasInput("no_bpjs_ketenagakerjaan")}
                             />
                         </Field>

@@ -6,10 +6,7 @@ import {
     Briefcase,
     Camera,
     ChevronRight,
-    Eye,
-    EyeOff,
     FileText,
-    Lock,
     Mail,
     MessageCircle,
     Network,
@@ -22,6 +19,7 @@ import {
 } from "lucide-react";
 import InputRupiah from "@/Components/InputRupiah";
 import SecondaryButton from "@/Components/SecondaryButton";
+import NilaiSensitif from "@/Components/NilaiSensitif";
 import PrimaryButton from "@/Components/PrimaryButton";
 import InputLabel from "@/Components/InputLabel";
 import TextInput from "@/Components/TextInput";
@@ -109,11 +107,6 @@ function formatTelepon(v) {
     if (!d || !d.startsWith("62")) return v;
     const r = d.slice(2);
     return `+62 ${[r.slice(0, 3), r.slice(3, 7), r.slice(7)].filter(Boolean).join("-")}`;
-}
-
-function samarkan(v) {
-    const s = String(v);
-    return s.length <= 4 ? "****" : `****${s.slice(-4)}`;
 }
 
 /** Cek apakah role user punya menu berprefix tertentu (sama dengan aturan DynamicRolePermission). */
@@ -206,39 +199,10 @@ function Telepon({ nomor }) {
     );
 }
 
-function Terenkripsi({ ada }) {
-    if (!ada) return <Kosong />;
-    return (
-        <span className="inline-flex items-center gap-1.5 text-gray-700">
-            <Lock className="h-3.5 w-3.5 text-gray-400" />
-            Tersimpan (terenkripsi)
-        </span>
-    );
-}
-
-function NomorTersamar({ nomor }) {
-    const [tampil, setTampil] = useState(false);
-    if (kosong(nomor)) return <Kosong />;
-    return (
-        <span className="inline-flex items-center gap-2">
-            <span className="font-mono tracking-wide">
-                {tampil ? nomor : samarkan(nomor)}
-            </span>
-            <button
-                type="button"
-                onClick={() => setTampil(!tampil)}
-                className="inline-flex items-center gap-1 rounded-md border border-gray-200 px-1.5 py-0.5 text-xs font-medium text-gray-500 hover:bg-gray-50 hover:text-indigo-600"
-            >
-                {tampil ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-                {tampil ? "Sembunyikan" : "Tampilkan"}
-            </button>
-        </span>
-    );
-}
 
 /* ================= HALAMAN ================= */
 
-export default function Show({ karyawan, jabatans = [], bawahans = [], kembaliUrl }) {
+export default function Show({ karyawan, data_sensitif: dataSensitif = {}, jabatans = [], bawahans = [], kembaliUrl }) {
     const { auth } = usePage().props;
     const bolehEdit =
         auth?.user?.role_id === 1 || punyaMenu(auth?.menus || [], "karyawan.");
@@ -647,7 +611,7 @@ export default function Show({ karyawan, jabatans = [], bawahans = [], kembaliUr
                                                                 <td className="px-4 py-2.5 font-medium">{k.jenis_relasi}</td>
                                                                 <td className="px-4 py-2.5">{k.nama_anggota}</td>
                                                                 <td className="px-4 py-2.5">
-                                                                    {k.nik_keluarga ? k.nik_keluarga : <Terenkripsi ada={!!k.nik_keluarga_encrypted} />}
+                                                                    <NilaiSensitif data={dataSensitif.keluarga?.[k.id]} />
                                                                 </td>
                                                                 <td className="px-4 py-2.5">{kosong(k.jenis_kelamin) ? <Kosong /> : k.jenis_kelamin}</td>
                                                                 <td className="px-4 py-2.5 text-center">
@@ -678,7 +642,7 @@ export default function Show({ karyawan, jabatans = [], bawahans = [], kembaliUr
                                                         </div>
                                                         <p className="mt-2 text-xs text-gray-500">
                                                             NIK:{" "}
-                                                            {k.nik_keluarga ? k.nik_keluarga : <Terenkripsi ada={!!k.nik_keluarga_encrypted} />}
+                                                            <NilaiSensitif data={dataSensitif.keluarga?.[k.id]} />
                                                         </p>
                                                     </div>
                                                 ))}
@@ -702,23 +666,23 @@ export default function Show({ karyawan, jabatans = [], bawahans = [], kembaliUr
                                     <Bagian judul="Identitas Resmi & Bank">
                                         <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                             <Field label="No. KTP">
-                                                <Terenkripsi ada={!!karyawan.no_ktp_encrypted} />
+                                                <NilaiSensitif data={dataSensitif.no_ktp} />
                                             </Field>
                                             <Field label="NPWP">
-                                                <Terenkripsi ada={!!karyawan.npwp_encrypted} />
+                                                <NilaiSensitif data={dataSensitif.npwp} />
                                             </Field>
                                             <Field label="No. Rekening BCA">
-                                                <Terenkripsi ada={!!karyawan.no_rek_bca_encrypted} />
+                                                <NilaiSensitif data={dataSensitif.no_rek_bca} />
                                             </Field>
                                         </dl>
                                     </Bagian>
                                     <Bagian judul="BPJS">
                                         <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                             <Field label="No. BPJS Kesehatan">
-                                                <NomorTersamar nomor={karyawan.no_bpjs_kesehatan} />
+                                                <NilaiSensitif data={dataSensitif.no_bpjs_kesehatan} />
                                             </Field>
                                             <Field label="No. BPJS Ketenagakerjaan">
-                                                <NomorTersamar nomor={karyawan.no_bpjs_ketenagakerjaan} />
+                                                <NilaiSensitif data={dataSensitif.no_bpjs_ketenagakerjaan} />
                                             </Field>
                                         </dl>
                                     </Bagian>

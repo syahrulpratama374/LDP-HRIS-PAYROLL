@@ -16,6 +16,7 @@ use App\Models\RiwayatGaji;
 use App\Models\RiwayatJabatan;
 use App\Models\SaldoCuti; // <-- Untuk upload file
 use App\Models\User;
+use App\Services\Kepegawaian\DataSensitifKaryawan;
 use Carbon\Carbon;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
@@ -247,33 +248,10 @@ class KaryawanController extends Controller
     {
         $karyawan = Karyawan::with(['user', 'keluargas'])->findOrFail($id);
 
-        try {
-            $karyawan->no_ktp = Crypt::decryptString($karyawan->no_ktp_encrypted);
-        } catch (\Exception $e) {
-            $karyawan->no_ktp = '';
-        }
-        try {
-            $karyawan->npwp = $karyawan->npwp_encrypted ? Crypt::decryptString($karyawan->npwp_encrypted) : '';
-        } catch (\Exception $e) {
-            $karyawan->npwp = '';
-        }
-        try {
-            $karyawan->no_rek_bca = $karyawan->no_rek_bca_encrypted ? Crypt::decryptString($karyawan->no_rek_bca_encrypted) : '';
-        } catch (\Exception $e) {
-            $karyawan->no_rek_bca = '';
-        }
-
-        // Dekripsi NIK Anggota Keluarga
-        foreach ($karyawan->keluargas as $keluarga) {
-            try {
-                $keluarga->nik_keluarga = $keluarga->nik_keluarga_encrypted ? Crypt::decryptString($keluarga->nik_keluarga_encrypted) : '';
-            } catch (\Exception $e) {
-                $keluarga->nik_keluarga = '';
-            }
-        }
-
         return Inertia::render('Kepegawaian/Karyawan/Edit', [
             'karyawan' => $karyawan,
+            // Hanya versi tersamar; nomor lengkap tidak dikirim (field kosong saat simpan = nilai lama tetap)
+            'data_sensitif' => DataSensitifKaryawan::ringkasan($karyawan),
             'departemens' => Departemen::orderBy('nama_departemen')->get(),
             'jabatans' => Jabatan::orderBy('nama_jabatan')->get(),
             'golongans' => Golongan::orderBy('kode_golongan')->get(),
@@ -317,7 +295,8 @@ class KaryawanController extends Controller
             // FIX 1: Gunakan not_in:$id bukan different:id
             'atasan_id' => 'nullable|exists:karyawans,id|not_in:'.$karyawan->id,
 
-            'no_ktp' => 'required|string',
+            // KTP wajib hanya bila belum pernah tersimpan; kosong = nilai lama tetap
+            'no_ktp' => [Rule::requiredIf(blank($karyawan->no_ktp_encrypted)), 'nullable', 'string'],
             'npwp' => 'nullable|string',
             'no_rek_bca' => 'nullable|string',
             'no_bpjs_kesehatan' => 'nullable|string',
@@ -383,18 +362,10 @@ class KaryawanController extends Controller
                 'email_kantor' => $validated['email_kantor'],
                 'no_telp' => $validated['no_telp'] ?? null,
                 'tgl_bergabung' => $validated['tgl_bergabung'],
-
-                // Gunakan !empty untuk menghindari error passing null ke Crypt
-                'no_ktp_encrypted' => Crypt::encryptString($validated['no_ktp']),
-                'npwp_encrypted' => ! empty($validated['npwp']) ? Crypt::encryptString($validated['npwp']) : null,
-                'no_rek_bca_encrypted' => ! empty($validated['no_rek_bca']) ? Crypt::encryptString($validated['no_rek_bca']) : null,
-
-                'no_bpjs_kesehatan' => $validated['no_bpjs_kesehatan'] ?? null,
-                'no_bpjs_ketenagakerjaan' => $validated['no_bpjs_ketenagakerjaan'] ?? null,
                 'nama_kontak_darurat' => $validated['nama_kontak_darurat'],
                 'no_telp_darurat' => $validated['no_telp_darurat'],
                 'status_aktif' => $validated['status_aktif'],
-            ]);
+            ] + $this->dataSensitifDariForm($validated));
 
             // Keluarga: baris lama di-update di tempat (id & riwayat tetap), baris baru dibuat,
             // baris yang dihilangkan dari form dihapus.
@@ -412,9 +383,29 @@ class KaryawanController extends Controller
     }
 
     /**
+     * Kolom sensitif yang diisi di form Edit. Field kosong tidak disertakan, sehingga nilai lama tetap
+     * (form Edit tidak menerima nomor lengkap, hanya versi tersamar).
+     *
+     * @param  array<string, mixed>  $validated
+     * @return array<string, string>
+     */
+    private function dataSensitifDariForm(array $validated): array
+    {
+        $kolom = [];
+        foreach (DataSensitifKaryawan::JENIS as $jenis => [$namaKolom, $terenkripsi]) {
+            $nilai = trim((string) ($validated[$jenis] ?? ''));
+            if ($nilai !== '') {
+                $kolom[$namaKolom] = $terenkripsi ? Crypt::encryptString($nilai) : $nilai;
+            }
+        }
+
+        return $kolom;
+    }
+
+    /**
      * Samakan data keluarga karyawan dengan isi form tanpa hapus-buat ulang.
      * Semua query dibatasi ke keluarga milik $karyawan; NIK keluarga tetap terenkripsi
-     * dan hanya dienkripsi ulang bila nilainya berubah.
+     * dan hanya dienkripsi ulang bila diisi dengan nilai berbeda (kosong = tetap).
      *
      * @param  array<int, array{id?: int|null, jenis_relasi: string, nama_anggota: string, nik_keluarga?: string|null, tgl_lahir?: string|null, jenis_kelamin: string, status_tanggungan_bpjs?: bool}>  $barisForm
      */
@@ -444,8 +435,9 @@ class KaryawanController extends Controller
                 continue;
             }
 
-            if ($this->dekripsiAman($lama->nik_keluarga_encrypted) !== (string) ($nik ?? '')) {
-                $data['nik_keluarga_encrypted'] = ! empty($nik) ? Crypt::encryptString($nik) : null;
+            // NIK kosong = nilai lama tetap (form Edit hanya menerima versi tersamar)
+            if (! empty($nik) && $this->dekripsiAman($lama->nik_keluarga_encrypted) !== (string) $nik) {
+                $data['nik_keluarga_encrypted'] = Crypt::encryptString($nik);
             }
 
             $lama->update($data);
@@ -535,6 +527,7 @@ class KaryawanController extends Controller
 
         return Inertia::render('Kepegawaian/Karyawan/Show', [
             'karyawan' => $karyawan,
+            'data_sensitif' => DataSensitifKaryawan::ringkasan($karyawan),
             'saldoCuti' => $saldoCuti ?? ['hak_cuti_tahunan' => 12, 'cuti_terpakai' => 0],
             'riwayatCuti' => $riwayatCuti,
             'jabatans' => Jabatan::all(),
