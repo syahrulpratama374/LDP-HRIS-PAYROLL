@@ -175,6 +175,7 @@ export default function FormKaryawan({
     kembaliUrl,
     namaKaryawan = null,
     dataSensitif = {},
+    urlDataSensitif = null,
 }) {
     const { data, setData, errors, processing, isDirty, clearErrors } = form;
     const isEdit = mode === "edit";
@@ -326,15 +327,38 @@ export default function FormKaryawan({
     /** Edit: placeholder & bantuan untuk field sensitif (nomor lengkap tidak pernah dikirim server). */
     const placeholderSensitif = (info) =>
         info?.status === "ada" ? info.tersamar : info?.status === "tidak_terbaca" ? "Tidak terbaca" : "Belum diisi";
-    const bantuanSensitif = (info, teksDasar = null) =>
+    const bantuanSensitif = (info, teksDasar = null, params = {}) =>
         isEdit ? (
             <>
-                Tersimpan: <NilaiSensitif data={info} />. Kosongkan bila tidak diubah.
+                Tersimpan: <NilaiSensitif data={info} url={urlDataSensitif} params={params} />. Kosongkan bila tidak
+                diubah.
                 {teksDasar ? ` ${teksDasar}` : ""}
             </>
         ) : (
             teksDasar
         );
+
+    /** Centang "Hapus nilai ini" (Edit, field opsional yang sudah berisi): nilai lama dikosongkan saat simpan. */
+    const dihapus = (jenis) => (data.hapus_sensitif || []).includes(jenis);
+    const kontrolHapus = (jenis) =>
+        isEdit && (dataSensitif[jenis]?.status ?? "kosong") !== "kosong" ? (
+            <label className="mt-1.5 inline-flex items-center gap-2 text-xs text-red-700">
+                <input
+                    type="checkbox"
+                    checked={dihapus(jenis)}
+                    onChange={(e) => {
+                        const lain = (data.hapus_sensitif || []).filter((j) => j !== jenis);
+                        setData((lama) => ({
+                            ...lama,
+                            [jenis]: "",
+                            hapus_sensitif: e.target.checked ? [...lain, jenis] : lain,
+                        }));
+                    }}
+                    className="rounded border-gray-300 text-red-600 focus:ring-red-500"
+                />
+                Hapus nilai ini saat disimpan
+            </label>
+        ) : null;
     const ktpWajib = !isEdit || (dataSensitif.no_ktp?.status ?? "kosong") === "kosong";
 
     const props = (kunci, extra = {}) => ({
@@ -856,7 +880,10 @@ export default function FormKaryawan({
                                                 error={err("nik_keluarga")}
                                                 bantuan={
                                                     kel.id
-                                                        ? bantuanSensitif(dataSensitif.keluarga?.[kel.id])
+                                                        ? bantuanSensitif(dataSensitif.keluarga?.[kel.id], null, {
+                                                              jenis: "nik_keluarga",
+                                                              keluarga_id: kel.id,
+                                                          })
                                                         : "Disimpan terenkripsi."
                                                 }
                                             >
@@ -868,8 +895,23 @@ export default function FormKaryawan({
                                                     }
                                                     className="mt-1 block w-full text-sm"
                                                     value={kel.nik_keluarga || ""}
+                                                    disabled={!!kel.hapus_nik}
                                                     onChange={(e) => ubahKeluarga(idx, "nik_keluarga", e.target.value)}
                                                 />
+                                                {kel.id &&
+                                                    (dataSensitif.keluarga?.[kel.id]?.status ?? "kosong") !== "kosong" && (
+                                                        <label className="mt-1.5 inline-flex items-center gap-2 text-xs text-red-700">
+                                                            <input
+                                                                type="checkbox"
+                                                                checked={!!kel.hapus_nik}
+                                                                onChange={(e) => {
+                                                                    ubahKeluarga(idx, "hapus_nik", e.target.checked);
+                                                                }}
+                                                                className="rounded border-gray-300 text-red-600 focus:ring-red-500"
+                                                            />
+                                                            Hapus NIK ini saat disimpan
+                                                        </label>
+                                                    )}
                                             </Field>
                                             <Field name={nama("tgl_lahir")} label="Tanggal Lahir" error={err("tgl_lahir")}>
                                                 <TextInput
@@ -919,7 +961,7 @@ export default function FormKaryawan({
                             error={errors.no_ktp}
                             bantuan={
                                 isEdit && !data.no_ktp
-                                    ? bantuanSensitif(dataSensitif.no_ktp)
+                                    ? bantuanSensitif(dataSensitif.no_ktp, null, { jenis: "no_ktp" })
                                     : `16 digit sesuai KTP. Terisi ${digitKtp}/16 digit.`
                             }
                         >
@@ -938,23 +980,25 @@ export default function FormKaryawan({
                             name="npwp"
                             label="NPWP"
                             error={errors.npwp}
-                            bantuan={bantuanSensitif(dataSensitif.npwp, "15 atau 16 digit, boleh dengan titik/strip.")}
+                            bantuan={bantuanSensitif(dataSensitif.npwp, "15 atau 16 digit, boleh dengan titik/strip.", { jenis: "npwp" })}
                         >
                             <div className="relative">
                                 <TextInput
                                     {...props("npwp")}
                                     autoComplete="off"
                                     placeholder={isEdit ? placeholderSensitif(dataSensitif.npwp) : undefined}
+                                    disabled={dihapus("npwp")}
                                     className={kelasInput("npwp") + " pr-9"}
                                 />
                                 <Lock className="pointer-events-none absolute right-3 top-1/2 mt-0.5 h-4 w-4 -translate-y-1/2 text-gray-300" />
                             </div>
+                            {kontrolHapus("npwp")}
                         </Field>
                         <Field
                             name="no_rek_bca"
                             label="No. Rekening BCA"
                             error={errors.no_rek_bca}
-                            bantuan={bantuanSensitif(dataSensitif.no_rek_bca, "Rekening tujuan transfer gaji.")}
+                            bantuan={bantuanSensitif(dataSensitif.no_rek_bca, "Rekening tujuan transfer gaji.", { jenis: "no_rek_bca" })}
                         >
                             <div className="relative">
                                 <TextInput
@@ -962,38 +1006,44 @@ export default function FormKaryawan({
                                     inputMode="numeric"
                                     autoComplete="off"
                                     placeholder={isEdit ? placeholderSensitif(dataSensitif.no_rek_bca) : undefined}
+                                    disabled={dihapus("no_rek_bca")}
                                     className={kelasInput("no_rek_bca") + " pr-9"}
                                 />
                                 <Lock className="pointer-events-none absolute right-3 top-1/2 mt-0.5 h-4 w-4 -translate-y-1/2 text-gray-300" />
                             </div>
+                            {kontrolHapus("no_rek_bca")}
                         </Field>
                         <Field
                             name="no_bpjs_kesehatan"
                             label="No. BPJS Kesehatan"
                             error={errors.no_bpjs_kesehatan}
-                            bantuan={bantuanSensitif(dataSensitif.no_bpjs_kesehatan)}
+                            bantuan={bantuanSensitif(dataSensitif.no_bpjs_kesehatan, null, { jenis: "no_bpjs_kesehatan" })}
                         >
                             <TextInput
                                 {...props("no_bpjs_kesehatan")}
                                 inputMode="numeric"
                                 autoComplete="off"
                                 placeholder={isEdit ? placeholderSensitif(dataSensitif.no_bpjs_kesehatan) : undefined}
+                                disabled={dihapus("no_bpjs_kesehatan")}
                                 className={kelasInput("no_bpjs_kesehatan")}
                             />
+                            {kontrolHapus("no_bpjs_kesehatan")}
                         </Field>
                         <Field
                             name="no_bpjs_ketenagakerjaan"
                             label="No. BPJS Ketenagakerjaan"
                             error={errors.no_bpjs_ketenagakerjaan}
-                            bantuan={bantuanSensitif(dataSensitif.no_bpjs_ketenagakerjaan)}
+                            bantuan={bantuanSensitif(dataSensitif.no_bpjs_ketenagakerjaan, null, { jenis: "no_bpjs_ketenagakerjaan" })}
                         >
                             <TextInput
                                 {...props("no_bpjs_ketenagakerjaan")}
                                 inputMode="numeric"
                                 autoComplete="off"
                                 placeholder={isEdit ? placeholderSensitif(dataSensitif.no_bpjs_ketenagakerjaan) : undefined}
+                                disabled={dihapus("no_bpjs_ketenagakerjaan")}
                                 className={kelasInput("no_bpjs_ketenagakerjaan")}
                             />
+                            {kontrolHapus("no_bpjs_ketenagakerjaan")}
                         </Field>
                     </div>
                 </Bagian>

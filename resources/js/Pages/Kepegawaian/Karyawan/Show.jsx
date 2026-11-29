@@ -202,7 +202,9 @@ function Telepon({ nomor }) {
 
 /* ================= HALAMAN ================= */
 
-export default function Show({ karyawan, data_sensitif: dataSensitif = {}, jabatans = [], bawahans = [], kembaliUrl }) {
+export default function Show({ karyawan, data_sensitif: dataSensitifProp, jabatans = [], bawahans = [], kembaliUrl }) {
+    const dataSensitif = dataSensitifProp || {};
+    const urlSensitif = route("karyawan.dataSensitif", karyawan.id);
     const { auth } = usePage().props;
     const bolehEdit =
         auth?.user?.role_id === 1 || punyaMenu(auth?.menus || [], "karyawan.");
@@ -611,7 +613,7 @@ export default function Show({ karyawan, data_sensitif: dataSensitif = {}, jabat
                                                                 <td className="px-4 py-2.5 font-medium">{k.jenis_relasi}</td>
                                                                 <td className="px-4 py-2.5">{k.nama_anggota}</td>
                                                                 <td className="px-4 py-2.5">
-                                                                    <NilaiSensitif data={dataSensitif.keluarga?.[k.id]} />
+                                                                    <NilaiSensitif data={dataSensitif.keluarga?.[k.id]} url={urlSensitif} params={{ jenis: "nik_keluarga", keluarga_id: k.id }} />
                                                                 </td>
                                                                 <td className="px-4 py-2.5">{kosong(k.jenis_kelamin) ? <Kosong /> : k.jenis_kelamin}</td>
                                                                 <td className="px-4 py-2.5 text-center">
@@ -642,7 +644,7 @@ export default function Show({ karyawan, data_sensitif: dataSensitif = {}, jabat
                                                         </div>
                                                         <p className="mt-2 text-xs text-gray-500">
                                                             NIK:{" "}
-                                                            <NilaiSensitif data={dataSensitif.keluarga?.[k.id]} />
+                                                            <NilaiSensitif data={dataSensitif.keluarga?.[k.id]} url={urlSensitif} params={{ jenis: "nik_keluarga", keluarga_id: k.id }} />
                                                         </p>
                                                     </div>
                                                 ))}
@@ -666,23 +668,23 @@ export default function Show({ karyawan, data_sensitif: dataSensitif = {}, jabat
                                     <Bagian judul="Identitas Resmi & Bank">
                                         <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                             <Field label="No. KTP">
-                                                <NilaiSensitif data={dataSensitif.no_ktp} />
+                                                <NilaiSensitif data={dataSensitif.no_ktp} url={urlSensitif} params={{ jenis: "no_ktp" }} />
                                             </Field>
                                             <Field label="NPWP">
-                                                <NilaiSensitif data={dataSensitif.npwp} />
+                                                <NilaiSensitif data={dataSensitif.npwp} url={urlSensitif} params={{ jenis: "npwp" }} />
                                             </Field>
                                             <Field label="No. Rekening BCA">
-                                                <NilaiSensitif data={dataSensitif.no_rek_bca} />
+                                                <NilaiSensitif data={dataSensitif.no_rek_bca} url={urlSensitif} params={{ jenis: "no_rek_bca" }} />
                                             </Field>
                                         </dl>
                                     </Bagian>
                                     <Bagian judul="BPJS">
                                         <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                             <Field label="No. BPJS Kesehatan">
-                                                <NilaiSensitif data={dataSensitif.no_bpjs_kesehatan} />
+                                                <NilaiSensitif data={dataSensitif.no_bpjs_kesehatan} url={urlSensitif} params={{ jenis: "no_bpjs_kesehatan" }} />
                                             </Field>
                                             <Field label="No. BPJS Ketenagakerjaan">
-                                                <NilaiSensitif data={dataSensitif.no_bpjs_ketenagakerjaan} />
+                                                <NilaiSensitif data={dataSensitif.no_bpjs_ketenagakerjaan} url={urlSensitif} params={{ jenis: "no_bpjs_ketenagakerjaan" }} />
                                             </Field>
                                         </dl>
                                     </Bagian>

@@ -22,6 +22,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
@@ -37,6 +38,9 @@ class KaryawanController extends Controller
 
     /** Pilihan jumlah baris per halaman. */
     private const PILIHAN_PER_HALAMAN = [10, 25, 50];
+
+    /** Data sensitif opsional yang boleh dikosongkan lewat centang "Hapus nilai ini" di Edit. */
+    private const SENSITIF_BOLEH_DIHAPUS = ['npwp', 'no_rek_bca', 'no_bpjs_kesehatan', 'no_bpjs_ketenagakerjaan'];
 
     /** Pesan umum bila simpan gagal karena error tak terduga (detail hanya di log, bukan ke pengguna). */
     private const PESAN_GAGAL_SIMPAN = 'Gagal menyimpan data, silakan coba lagi atau hubungi admin.';
@@ -251,7 +255,7 @@ class KaryawanController extends Controller
         return Inertia::render('Kepegawaian/Karyawan/Edit', [
             'karyawan' => $karyawan,
             // Hanya versi tersamar; nomor lengkap tidak dikirim (field kosong saat simpan = nilai lama tetap)
-            'data_sensitif' => DataSensitifKaryawan::ringkasan($karyawan),
+            'data_sensitif' => Gate::allows('lihat-data-sensitif', $karyawan) ? DataSensitifKaryawan::ringkasan($karyawan) : null,
             'departemens' => Departemen::orderBy('nama_departemen')->get(),
             'jabatans' => Jabatan::orderBy('nama_jabatan')->get(),
             'golongans' => Golongan::orderBy('kode_golongan')->get(),
@@ -318,6 +322,11 @@ class KaryawanController extends Controller
             'keluargas.*.tgl_lahir' => 'nullable|date',
             'keluargas.*.jenis_kelamin' => 'required|in:Laki-laki,Perempuan',
             'keluargas.*.status_tanggungan_bpjs' => 'boolean',
+            'keluargas.*.hapus_nik' => 'boolean',
+
+            // Centang "Hapus nilai ini" untuk data sensitif opsional (KTP wajib, tidak bisa dihapus)
+            'hapus_sensitif' => 'nullable|array',
+            'hapus_sensitif.*' => [Rule::in(self::SENSITIF_BOLEH_DIHAPUS)],
         ], $this->pesanKeunikan());
 
         // GATEKEEPER EXIT CLEARANCE (Tetap dipertahankan)
@@ -384,15 +393,21 @@ class KaryawanController extends Controller
 
     /**
      * Kolom sensitif yang diisi di form Edit. Field kosong tidak disertakan, sehingga nilai lama tetap
-     * (form Edit tidak menerima nomor lengkap, hanya versi tersamar).
+     * (form Edit tidak menerima nomor lengkap, hanya versi tersamar). Centang "Hapus nilai ini" = null.
      *
      * @param  array<string, mixed>  $validated
-     * @return array<string, string>
+     * @return array<string, ?string>
      */
     private function dataSensitifDariForm(array $validated): array
     {
         $kolom = [];
+        $dihapus = $validated['hapus_sensitif'] ?? [];
         foreach (DataSensitifKaryawan::JENIS as $jenis => [$namaKolom, $terenkripsi]) {
+            if (in_array($jenis, $dihapus, true)) {
+                $kolom[$namaKolom] = null;
+
+                continue;
+            }
             $nilai = trim((string) ($validated[$jenis] ?? ''));
             if ($nilai !== '') {
                 $kolom[$namaKolom] = $terenkripsi ? Crypt::encryptString($nilai) : $nilai;
@@ -435,8 +450,10 @@ class KaryawanController extends Controller
                 continue;
             }
 
-            // NIK kosong = nilai lama tetap (form Edit hanya menerima versi tersamar)
-            if (! empty($nik) && $this->dekripsiAman($lama->nik_keluarga_encrypted) !== (string) $nik) {
+            // NIK kosong = nilai lama tetap (form Edit hanya menerima versi tersamar); centang hapus = null
+            if (! empty($kel['hapus_nik'])) {
+                $data['nik_keluarga_encrypted'] = null;
+            } elseif (! empty($nik) && $this->dekripsiAman($lama->nik_keluarga_encrypted) !== (string) $nik) {
                 $data['nik_keluarga_encrypted'] = Crypt::encryptString($nik);
             }
 
@@ -527,7 +544,7 @@ class KaryawanController extends Controller
 
         return Inertia::render('Kepegawaian/Karyawan/Show', [
             'karyawan' => $karyawan,
-            'data_sensitif' => DataSensitifKaryawan::ringkasan($karyawan),
+            'data_sensitif' => Gate::allows('lihat-data-sensitif', $karyawan) ? DataSensitifKaryawan::ringkasan($karyawan) : null,
             'saldoCuti' => $saldoCuti ?? ['hak_cuti_tahunan' => 12, 'cuti_terpakai' => 0],
             'riwayatCuti' => $riwayatCuti,
             'jabatans' => Jabatan::all(),

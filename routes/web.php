@@ -24,6 +24,7 @@ use App\Http\Controllers\MasterData\{
     MasterShiftController
 };
 
+use App\Http\Controllers\Kepegawaian\DataSensitifController;
 use App\Http\Controllers\Kepegawaian\{
     KaryawanController,
     MasterCutiLiburController
@@ -59,6 +60,9 @@ Route::middleware(['auth', 'verified', 'dynamic.role'])->group(function () {
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
     Route::post('/profile/foto', [ProfileController::class, 'updateFoto'])->name('profile.foto.update');
+    // Tombol "Tampilkan" data sensitif milik sendiri (dicatat di Audit Trail)
+    Route::post('/profile/data-sensitif', [DataSensitifController::class, 'profil'])
+        ->middleware('throttle:30,1')->name('profile.dataSensitif');
 
     // --- SELF-SERVICE KARYAWAN (ESS) ---
     Route::get('/absensi/karyawan', [AbsensiController::class, 'create'])->name('absensi.create');
@@ -250,6 +254,9 @@ Route::middleware(['auth', 'verified', 'dynamic.role'])->group(function () {
         Route::post('karyawan/{id}/dokumen', [KaryawanController::class, 'uploadDokumen'])->name('karyawan.dokumen.store');
         Route::delete('karyawan/{id}/dokumen/{dokumen_id}', [KaryawanController::class, 'deleteDokumen'])->name('karyawan.dokumen.destroy');
         Route::post('karyawan/{id}/foto', [KaryawanController::class, 'uploadFotoProfil'])->name('karyawan.foto.store');
+        // Tombol "Tampilkan" data sensitif karyawan (Gate lihat-data-sensitif, dicatat di Audit Trail)
+        Route::post('karyawan/{id}/data-sensitif', [DataSensitifController::class, 'karyawan'])
+            ->whereNumber('id')->middleware('throttle:30,1')->name('karyawan.dataSensitif');
 
         Route::get('/jadwal-shift', [JadwalShiftController::class, 'index'])->name('jadwal-shift.index');
         Route::post('/jadwal-shift', [JadwalShiftController::class, 'store'])->name('jadwal-shift.store');

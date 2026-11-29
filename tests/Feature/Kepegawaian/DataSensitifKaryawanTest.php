@@ -220,4 +220,147 @@ class DataSensitifKaryawanTest extends KeuanganTestCase
 
         $this->assertSame('DUMMY_KTP_ENCRYPTED_1234567890', DB::table('karyawans')->where('id', $this->karyawanId)->value('no_ktp_encrypted'));
     }
+
+    // ===== Tombol "Tampilkan": Gate lihat-data-sensitif + Audit Trail =====
+
+    private function mintaLengkap(User $user, string $jenis, ?int $keluargaId = null, ?int $karyawanId = null): TestResponse
+    {
+        return $this->actingAs($user)->postJson(
+            route('karyawan.dataSensitif', $karyawanId ?? $this->karyawanId),
+            array_filter(['jenis' => $jenis, 'keluarga_id' => $keluargaId]),
+        );
+    }
+
+    public function test_admin_direktur_hc_finance_boleh_melihat_nomor_lengkap(): void
+    {
+        $this->beriMenu(2, 'karyawan.index');
+        $this->beriMenu(4, 'karyawan.index');
+        $admin = User::factory()->create(['role_id' => 1]);
+        $direktur = User::factory()->create(['role_id' => 2]);
+        $finance = User::factory()->create(['role_id' => 4]);
+
+        foreach ([$admin, $direktur, $this->hc, $finance] as $user) {
+            $this->mintaLengkap($user, 'no_ktp')->assertOk()->assertExactJson(['status' => 'ada', 'nilai' => self::KTP]);
+        }
+        $this->mintaLengkap($this->hc, 'no_bpjs_kesehatan')->assertJson(['nilai' => self::BPJS_KES]);
+        $this->mintaLengkap($this->hc, 'nik_keluarga', $this->keluargaId)->assertJson(['nilai' => self::NIK_ISTRI]);
+    }
+
+    public function test_supervisor_dan_karyawan_lain_ditolak_walau_punya_menu(): void
+    {
+        $this->beriMenu(5, 'karyawan.index');
+        $this->beriMenu(6, 'karyawan.index');
+        [$spv] = $this->buatUser(5);
+        [$staf] = $this->buatUser(6);
+
+        $this->mintaLengkap($spv, 'no_ktp')->assertForbidden();
+        $this->mintaLengkap($staf, 'npwp')->assertForbidden();
+        $this->assertSame(0, DB::table('audit_trails')->count());
+    }
+
+    public function test_tanpa_menu_karyawan_ditolak_middleware(): void
+    {
+        [$staf] = $this->buatUser(6);
+
+        $this->mintaLengkap($staf, 'no_ktp')->assertForbidden();
+    }
+
+    public function test_karyawan_melihat_data_sendiri_dan_keluarganya_lewat_profil(): void
+    {
+        $this->actingAs($this->pemilik)->postJson(route('profile.dataSensitif'), ['jenis' => 'no_rek_bca'])
+            ->assertOk()->assertJson(['status' => 'ada', 'nilai' => self::REKENING]);
+        $this->actingAs($this->pemilik)->postJson(route('profile.dataSensitif'), ['jenis' => 'nik_keluarga', 'keluarga_id' => $this->keluargaId])
+            ->assertOk()->assertJson(['nilai' => self::NIK_ISTRI]);
+    }
+
+    public function test_karyawan_tidak_bisa_melihat_nik_keluarga_karyawan_lain_lewat_profil(): void
+    {
+        [, $lain] = $this->buatUser(6);
+        $keluargaLain = DB::table('keluarga_karyawans')->insertGetId([
+            'karyawan_id' => $lain, 'jenis_relasi' => 'Anak', 'nama_anggota' => 'Anak Lain', 'jenis_kelamin' => 'Laki-laki',
+            'nik_keluarga_encrypted' => Crypt::encryptString('3401999999999999'), 'status_tanggungan_bpjs' => false,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $this->actingAs($this->pemilik)->postJson(route('profile.dataSensitif'), ['jenis' => 'nik_keluarga', 'keluarga_id' => $keluargaLain])
+            ->assertNotFound();
+        $this->assertSame(0, DB::table('audit_trails')->count());
+    }
+
+    public function test_setiap_pembukaan_tercatat_di_audit_trail_tanpa_nomornya(): void
+    {
+        $this->mintaLengkap($this->hc, 'npwp')->assertOk();
+        $this->mintaLengkap($this->hc, 'nik_keluarga', $this->keluargaId)->assertOk();
+
+        $log = DB::table('audit_trails')->orderBy('id')->get();
+        $this->assertCount(2, $log);
+        $this->assertSame($this->hc->id, (int) $log[0]->user_id);
+        $this->assertSame('Data Sensitif', $log[0]->modul);
+        $this->assertSame('Melihat NPWP milik Dudu (LDP-26099)', $log[0]->aksi);
+        $this->assertNotNull($log[0]->waktu);
+        $this->assertSame(
+            ['karyawan_id' => $this->karyawanId, 'nik_internal' => 'LDP-26099', 'jenis' => 'npwp', 'keluarga_id' => null],
+            collect(json_decode($log[0]->data_baru, true))->except('ip')->all(),
+        );
+        $this->assertStringContainsString('NIK anggota keluarga milik Siti', $log[1]->aksi);
+        $this->assertStringNotContainsString(self::NPWP, json_encode($log));
+        $this->assertStringNotContainsString(self::NIK_ISTRI, json_encode($log));
+    }
+
+    public function test_tampilkan_nilai_tidak_terbaca_atau_kosong_tidak_error_dan_tidak_dicatat(): void
+    {
+        DB::table('karyawans')->where('id', $this->karyawanId)->update(['no_ktp_encrypted' => 'DUMMY_KTP_ENCRYPTED_1234567890', 'npwp_encrypted' => null]);
+
+        $this->mintaLengkap($this->hc, 'no_ktp')->assertOk()->assertExactJson(['status' => 'tidak_terbaca', 'nilai' => null]);
+        $this->mintaLengkap($this->hc, 'npwp')->assertOk()->assertExactJson(['status' => 'kosong', 'nilai' => null]);
+        $this->assertSame(0, DB::table('audit_trails')->count());
+    }
+
+    public function test_jenis_tidak_dikenal_ditolak_validasi(): void
+    {
+        $this->mintaLengkap($this->hc, 'password')->assertUnprocessable()->assertJsonValidationErrors('jenis');
+    }
+
+    public function test_permintaan_dibatasi_30_per_menit(): void
+    {
+        for ($i = 0; $i < 30; $i++) {
+            $this->mintaLengkap($this->hc, 'no_ktp')->assertOk();
+        }
+
+        $this->mintaLengkap($this->hc, 'no_ktp')->assertStatus(429);
+    }
+
+    public function test_props_tanpa_data_sensitif_bila_gate_menolak(): void
+    {
+        $this->beriMenu(5, 'karyawan.index');
+        [$spv] = $this->buatUser(5);
+
+        $this->actingAs($spv)->get(route('karyawan.show', $this->karyawanId))->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->where('data_sensitif', null));
+    }
+
+    // ===== Centang "Hapus nilai ini" di Edit =====
+
+    public function test_centang_hapus_mengosongkan_field_opsional_dan_nik_keluarga(): void
+    {
+        $payload = $this->payloadEdit(['hapus_sensitif' => ['npwp', 'no_bpjs_ketenagakerjaan']]);
+        $payload['keluargas'][0]['hapus_nik'] = true;
+
+        $this->actingAs($this->hc)->put(route('karyawan.update', $this->karyawanId), $payload)->assertSessionHasNoErrors();
+
+        $tersimpan = $this->kolomSensitifTersimpan();
+        $this->assertNull($tersimpan['npwp_encrypted']);
+        $this->assertNull($tersimpan['no_bpjs_ketenagakerjaan']);
+        $this->assertNull($tersimpan['nik_keluarga_encrypted']);
+        $this->assertSame(self::REKENING, Crypt::decryptString($tersimpan['no_rek_bca_encrypted']));
+        $this->assertSame(self::BPJS_KES, $tersimpan['no_bpjs_kesehatan']);
+    }
+
+    public function test_ktp_tidak_bisa_dihapus_lewat_centang(): void
+    {
+        $this->actingAs($this->hc)->put(route('karyawan.update', $this->karyawanId), $this->payloadEdit(['hapus_sensitif' => ['no_ktp']]))
+            ->assertSessionHasErrors('hapus_sensitif.0');
+
+        $this->assertSame(self::KTP, Crypt::decryptString($this->kolomSensitifTersimpan()['no_ktp_encrypted']));
+    }
 }

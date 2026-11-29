@@ -33,6 +33,8 @@ class ProfileController extends Controller
             'karyawan' => $user->karyawan,
             // Data sensitif milik sendiri, hanya versi tersamar (Admin/Direktur tanpa data karyawan: null)
             'data_sensitif' => $user->karyawan ? DataSensitifKaryawan::ringkasan($user->karyawan->load('keluargas')) : null,
+            // Nama anggota keluarga untuk blok "Data Pribadi Terlindungi" (NIK-nya tersamar di data_sensitif)
+            'keluargas' => $user->karyawan?->keluargas->map->only(['id', 'jenis_relasi', 'nama_anggota'])->values() ?? [],
         ]);
     }
 

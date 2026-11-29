@@ -10,8 +10,9 @@ export default function Edit({
     ptkps = [],
     atasans = [],
     kembaliUrl,
-    data_sensitif: dataSensitif = {},
+    data_sensitif: dataSensitifProp,
 }) {
+    const dataSensitif = dataSensitifProp || {};
     const form = useForm({
         nik_internal: karyawan.nik_internal || "",
         nama_lengkap: karyawan.nama_lengkap || "",
@@ -39,6 +40,7 @@ export default function Edit({
         no_rek_bca: "",
         no_bpjs_kesehatan: "",
         no_bpjs_ketenagakerjaan: "",
+        hapus_sensitif: [],
         status_aktif: karyawan.status_aktif === 1 || karyawan.status_aktif === true,
 
         // Hanya field form yang dikirim; id dipakai server untuk meng-update baris lama di tempat
@@ -47,6 +49,7 @@ export default function Edit({
             jenis_relasi: k.jenis_relasi || "",
             nama_anggota: k.nama_anggota || "",
             nik_keluarga: "",
+            hapus_nik: false,
             tgl_lahir: k.tgl_lahir || "",
             jenis_kelamin: k.jenis_kelamin || "",
             status_tanggungan_bpjs: k.status_tanggungan_bpjs === 1 || k.status_tanggungan_bpjs === true,
@@ -70,6 +73,7 @@ export default function Edit({
                 kembaliUrl={kembaliUrl}
                 namaKaryawan={karyawan.nama_lengkap}
                 dataSensitif={dataSensitif}
+                urlDataSensitif={route("karyawan.dataSensitif", karyawan.id)}
             />
         </AuthenticatedLayout>
     );

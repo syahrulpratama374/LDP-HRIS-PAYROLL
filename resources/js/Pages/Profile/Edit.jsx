@@ -7,6 +7,7 @@ import TextInput from '@/Components/TextInput';
 import PrimaryButton from '@/Components/PrimaryButton';
 import InputError from '@/Components/InputError';
 import SecondaryButton from '@/Components/SecondaryButton';
+import NilaiSensitif from '@/Components/NilaiSensitif';
 
 // --- IMPORT REACT IMAGE CROP & CSS NYA ---
 import ReactCrop, { centerCrop, makeAspectCrop } from 'react-image-crop';
@@ -64,7 +65,7 @@ function centerAspectCrop(mediaWidth, mediaHeight, aspect) {
     );
 }
 
-export default function Edit({ status, user, karyawan }) {
+export default function Edit({ status, user, karyawan, data_sensitif: dataSensitif = null, keluargas = [] }) {
     // --- STATE FORM INFO KONTAK (TIER 1) ---
     const formInfo = useForm({
         no_telp: karyawan?.no_telp || '',
@@ -205,6 +206,55 @@ export default function Edit({ status, user, karyawan }) {
                             </div>
                         </div>
                     </div>
+
+                    {/* DATA PRIBADI TERLINDUNGI: hanya versi tersamar; nomor lengkap lewat tombol Tampilkan (dicatat) */}
+                    {dataSensitif && (
+                        <div className="bg-white p-4 shadow sm:rounded-lg sm:p-8">
+                            <section>
+                                <header>
+                                    <h2 className="text-lg font-medium text-gray-900">Data Pribadi Terlindungi</h2>
+                                    <p className="mt-1 text-sm text-gray-600">
+                                        Nomor ditampilkan tersamar. Tombol Tampilkan membuka nomor lengkap selama 30 detik dan
+                                        setiap pembukaan dicatat. Perubahan data ini dilakukan oleh tim Human Capital.
+                                    </p>
+                                </header>
+                                <dl className="mt-5 grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
+                                    {[
+                                        ['no_ktp', 'No. KTP'],
+                                        ['npwp', 'NPWP'],
+                                        ['no_rek_bca', 'No. Rekening BCA'],
+                                        ['no_bpjs_kesehatan', 'No. BPJS Kesehatan'],
+                                        ['no_bpjs_ketenagakerjaan', 'No. BPJS Ketenagakerjaan'],
+                                    ].map(([jenis, label]) => (
+                                        <div key={jenis}>
+                                            <dt className="text-gray-500">{label}</dt>
+                                            <dd className="mt-0.5 font-medium text-gray-900">
+                                                <NilaiSensitif
+                                                    data={dataSensitif[jenis]}
+                                                    url={route('profile.dataSensitif')}
+                                                    params={{ jenis }}
+                                                />
+                                            </dd>
+                                        </div>
+                                    ))}
+                                    {keluargas.map((k) => (
+                                        <div key={k.id}>
+                                            <dt className="text-gray-500">
+                                                NIK {k.jenis_relasi} · {k.nama_anggota}
+                                            </dt>
+                                            <dd className="mt-0.5 font-medium text-gray-900">
+                                                <NilaiSensitif
+                                                    data={dataSensitif.keluarga?.[k.id]}
+                                                    url={route('profile.dataSensitif')}
+                                                    params={{ jenis: 'nik_keluarga', keluarga_id: k.id }}
+                                                />
+                                            </dd>
+                                        </div>
+                                    ))}
+                                </dl>
+                            </section>
+                        </div>
+                    )}
 
                     {/* BAGIAN 2: FORM UPDATE DATA KONTAK (TIER 1) */}
                     <div className="bg-white p-4 shadow sm:rounded-lg sm:p-8">

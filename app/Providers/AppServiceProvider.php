@@ -3,7 +3,9 @@
 namespace App\Providers;
 
 use App\Models\ItTicket;
+use App\Models\Karyawan;
 use App\Models\User;
+use App\Services\Kepegawaian\DataSensitifKaryawan;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\ServiceProvider;
@@ -26,5 +28,6 @@ class AppServiceProvider extends ServiceProvider
         Vite::prefetch(concurrency: 3);
 
         Gate::define('tangani-it-ticket', fn (User $user): bool => ItTicket::bolehDitanganiOleh($user));
+        Gate::define('lihat-data-sensitif', fn (User $user, Karyawan $pemilik): bool => DataSensitifKaryawan::bolehLihat($user, $pemilik));
     }
 }

@@ -2,8 +2,10 @@
 
 namespace App\Services\Kepegawaian;
 
+use App\Models\AuditTrail;
 use App\Models\Karyawan;
 use App\Models\KeluargaKaryawan;
+use App\Models\User;
 use Illuminate\Support\Facades\Crypt;
 
 /**
@@ -13,6 +15,9 @@ use Illuminate\Support\Facades\Crypt;
  */
 class DataSensitifKaryawan
 {
+    /** Role yang boleh melihat data sensitif semua karyawan: 1 Admin, 2 Direktur, 3 HC, 4 Finance. */
+    public const ROLE_LIHAT = [1, 2, 3, 4];
+
     public const STATUS_ADA = 'ada';
 
     public const STATUS_KOSONG = 'kosong';
@@ -33,6 +38,62 @@ class DataSensitifKaryawan
     ];
 
     public const JENIS_NIK_KELUARGA = 'nik_keluarga';
+
+    /**
+     * Satu-satunya aturan siapa yang boleh melihat data sensitif $pemilik (dipakai Gate `lihat-data-sensitif`):
+     * role Admin/Direktur/HC/Finance, atau karyawan itu sendiri.
+     */
+    public static function bolehLihat(User $user, Karyawan $pemilik): bool
+    {
+        if (in_array((int) $user->role_id, self::ROLE_LIHAT, true)) {
+            return true;
+        }
+
+        return $user->karyawan !== null && (int) $user->karyawan->id === (int) $pemilik->id;
+    }
+
+    /** Label jenis data untuk Audit Trail dan tampilan. */
+    public static function label(string $jenis): string
+    {
+        return $jenis === self::JENIS_NIK_KELUARGA ? 'NIK anggota keluarga' : (self::JENIS[$jenis][2] ?? $jenis);
+    }
+
+    /**
+     * Nomor lengkap satu jenis data milik $pemilik (NIK keluarga butuh $keluarga milik $pemilik).
+     *
+     * @return array{status: string, nilai: ?string}
+     */
+    public static function nilaiLengkap(Karyawan $pemilik, string $jenis, ?KeluargaKaryawan $keluarga = null): array
+    {
+        if ($jenis === self::JENIS_NIK_KELUARGA) {
+            return self::baca($keluarga?->getRawOriginal('nik_keluarga_encrypted'), true);
+        }
+
+        [$kolom, $terenkripsi] = self::JENIS[$jenis];
+
+        return self::baca($pemilik->getRawOriginal($kolom), $terenkripsi);
+    }
+
+    /** Catat ke Audit Trail bahwa $user membuka nomor lengkap (nomornya sendiri tidak dicatat). */
+    public static function catatAkses(User $user, Karyawan $pemilik, string $jenis, ?KeluargaKaryawan $keluarga = null, ?string $ip = null): void
+    {
+        $milik = $keluarga ? "{$keluarga->nama_anggota} (keluarga {$pemilik->nama_lengkap})" : $pemilik->nama_lengkap;
+
+        AuditTrail::create([
+            'user_id' => $user->id,
+            'modul' => 'Data Sensitif',
+            'aksi' => 'Melihat '.self::label($jenis)." milik {$milik} ({$pemilik->nik_internal})",
+            'data_lama' => null,
+            'data_baru' => json_encode([
+                'karyawan_id' => $pemilik->id,
+                'nik_internal' => $pemilik->nik_internal,
+                'jenis' => $jenis,
+                'keluarga_id' => $keluarga?->id,
+                'ip' => $ip,
+            ]),
+            'waktu' => now(),
+        ]);
+    }
 
     /**
      * Baca nilai tersimpan apa adanya (kolom terenkripsi didekripsi dengan aman).
