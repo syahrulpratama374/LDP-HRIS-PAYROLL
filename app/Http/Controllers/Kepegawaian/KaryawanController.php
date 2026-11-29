@@ -3,19 +3,28 @@
 namespace App\Http\Controllers\Kepegawaian;
 
 use App\Http\Controllers\Controller;
-use App\Models\Karyawan;
+use App\Models\Aset;
 use App\Models\Departemen;
-use App\Models\Jabatan;
+use App\Models\DokumenKaryawan;
 use App\Models\Golongan;
-use App\Models\Role;
+use App\Models\Jabatan;
+use App\Models\Karyawan; // <-- Model baru
+use App\Models\KeluargaKaryawan;
+use App\Models\PengajuanCuti;
+use App\Models\PinjamanKaryawan;
+use App\Models\RiwayatGaji;
+use App\Models\RiwayatJabatan;
+use App\Models\SaldoCuti; // <-- Untuk upload file
 use App\Models\User;
-use App\Models\DokumenKaryawan; // <-- Model baru
+use Carbon\Carbon;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
-use Inertia\Inertia;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Crypt;
-use Illuminate\Support\Facades\Storage; // <-- Untuk upload file
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
+use Inertia\Inertia;
 
 class KaryawanController extends Controller
 {
@@ -27,6 +36,22 @@ class KaryawanController extends Controller
 
     /** Pilihan jumlah baris per halaman. */
     private const PILIHAN_PER_HALAMAN = [10, 25, 50];
+
+    /** Pesan umum bila simpan gagal karena error tak terduga (detail hanya di log, bukan ke pengguna). */
+    private const PESAN_GAGAL_SIMPAN = 'Gagal menyimpan data, silakan coba lagi atau hubungi admin.';
+
+    /**
+     * Pesan validasi keunikan NIK/email (NIK juga menjadi username, email juga menjadi email akun).
+     *
+     * @return array<string, string>
+     */
+    private function pesanKeunikan(): array
+    {
+        return [
+            'nik_internal.unique' => 'NIK ini sudah dipakai karyawan lain atau sebagai username akun lain.',
+            'email_kantor.unique' => 'Email ini sudah dipakai karyawan atau akun lain.',
+        ];
+    }
 
     public function index(Request $request)
     {
@@ -43,7 +68,7 @@ class KaryawanController extends Controller
         $karyawans = Karyawan::with(['departemen', 'jabatan', 'golongan', 'atasan'])
             ->when($search !== '', function ($query) use ($search) {
                 // Escape wildcard LIKE agar input user diperlakukan sebagai teks biasa
-                $kata = '%' . addcslashes($search, '\\%_') . '%';
+                $kata = '%'.addcslashes($search, '\\%_').'%';
                 // Dibungkus satu grup agar orWhere tidak mengabaikan filter lain
                 $query->where(function ($q) use ($kata) {
                     $q->where('nama_lengkap', 'like', $kata)
@@ -95,7 +120,7 @@ class KaryawanController extends Controller
         $dasar = route('karyawan.index');
 
         // Hanya terima URL halaman daftar karyawan sendiri
-        return is_string($url) && ($url === $dasar || str_starts_with($url, $dasar . '?')) ? $url : $dasar;
+        return is_string($url) && ($url === $dasar || str_starts_with($url, $dasar.'?')) ? $url : $dasar;
     }
 
     public function create()
@@ -111,143 +136,163 @@ class KaryawanController extends Controller
     }
 
     public function store(Request $request)
-{
-    $validated = $request->validate([
-        // ... validasi dasar ...
-        'nik_internal' => 'required|string|max:50|unique:karyawans',
-        'nama_lengkap' => 'required|string|max:150',
-        'jenis_kelamin' => 'required|in:Laki-laki,Perempuan',
-        'tempat_lahir' => 'required|string|max:100',
-        'tgl_lahir' => 'required|date',
-        'agama' => 'required|string|max:30',
-        'status_pernikahan' => 'required|string|max:30',
-        'alamat_ktp' => 'required|string',
-        'alamat_domisili' => 'nullable|string',
-        'email_kantor' => 'required|email|unique:karyawans|unique:users,email',
-        'no_telp' => 'nullable|string|max:20',
-        'tgl_bergabung' => 'required|date',
-        'departemen_id' => 'required|exists:departemens,id',
-        'jabatan_id' => 'required|exists:jabatans,id',
-        'nama_posisi' => 'nullable|string|max:150', // judul posisi di bagan (mis. Head of Artistic)
-        'golongan_id' => 'required|exists:golongans,id',
-        'ptkp_id' => 'required|exists:master_ptkps,id',
-        'atasan_id' => 'nullable|exists:karyawans,id', 
-        'no_ktp' => 'required|string',
-        'npwp' => 'nullable|string',
-        'no_rek_bca' => 'nullable|string',
-        'no_bpjs_kesehatan' => 'nullable|string',
-        'no_bpjs_ketenagakerjaan' => 'nullable|string',
-        'nama_kontak_darurat' => 'required|string|max:150',
-        'no_telp_darurat' => 'required|string|max:20',
+    {
+        $validated = $request->validate([
+            // ... validasi dasar ...
+            'nik_internal' => ['required', 'string', 'max:50', 'bail', 'unique:karyawans', Rule::unique('users', 'username')],
+            'nama_lengkap' => 'required|string|max:150',
+            'jenis_kelamin' => 'required|in:Laki-laki,Perempuan',
+            'tempat_lahir' => 'required|string|max:100',
+            'tgl_lahir' => 'required|date',
+            'agama' => 'required|string|max:30',
+            'status_pernikahan' => 'required|string|max:30',
+            'alamat_ktp' => 'required|string',
+            'alamat_domisili' => 'nullable|string',
+            'email_kantor' => ['required', 'email', 'bail', 'unique:karyawans', Rule::unique('users', 'email')],
+            'no_telp' => 'nullable|string|max:20',
+            'tgl_bergabung' => 'required|date',
+            'departemen_id' => 'required|exists:departemens,id',
+            'jabatan_id' => 'required|exists:jabatans,id',
+            'nama_posisi' => 'nullable|string|max:150', // judul posisi di bagan (mis. Head of Artistic)
+            'golongan_id' => 'required|exists:golongans,id',
+            'ptkp_id' => 'required|exists:master_ptkps,id',
+            'atasan_id' => 'nullable|exists:karyawans,id',
+            'no_ktp' => 'required|string',
+            'npwp' => 'nullable|string',
+            'no_rek_bca' => 'nullable|string',
+            'no_bpjs_kesehatan' => 'nullable|string',
+            'no_bpjs_ketenagakerjaan' => 'nullable|string',
+            'nama_kontak_darurat' => 'required|string|max:150',
+            'no_telp_darurat' => 'required|string|max:20',
 
-        // Validasi Array Data Keluarga
-        'keluargas' => 'nullable|array',
-        'keluargas.*.jenis_relasi' => 'required|string',
-        'keluargas.*.nama_anggota' => 'required|string|max:150',
-        'keluargas.*.nik_keluarga' => 'nullable|string',
-        'keluargas.*.tgl_lahir' => 'nullable|date',
-        'keluargas.*.jenis_kelamin' => 'required|in:Laki-laki,Perempuan',
-        'keluargas.*.status_tanggungan_bpjs' => 'boolean',
-    ]);
+            // Validasi Array Data Keluarga
+            'keluargas' => 'nullable|array',
+            'keluargas.*.jenis_relasi' => 'required|string',
+            'keluargas.*.nama_anggota' => 'required|string|max:150',
+            'keluargas.*.nik_keluarga' => 'nullable|string',
+            'keluargas.*.tgl_lahir' => 'nullable|date',
+            'keluargas.*.jenis_kelamin' => 'required|in:Laki-laki,Perempuan',
+            'keluargas.*.status_tanggungan_bpjs' => 'boolean',
+        ], $this->pesanKeunikan());
 
-    $alamatDomisili = $validated['alamat_domisili'] ?? $validated['alamat_ktp'];
+        $alamatDomisili = $validated['alamat_domisili'] ?? $validated['alamat_ktp'];
 
-    DB::beginTransaction();
-    try {
-        $user = User::create([
-            'name' => $validated['nama_lengkap'],
-            'username' => $validated['nik_internal'],
-            'email' => $validated['email_kantor'],
-            'password' => Hash::make($validated['nik_internal']), 
-            'role_id' => 6, 
-        ]);
+        DB::beginTransaction();
+        try {
+            $user = User::create([
+                'name' => $validated['nama_lengkap'],
+                'username' => $validated['nik_internal'],
+                'email' => $validated['email_kantor'],
+                'password' => Hash::make($validated['nik_internal']),
+                'role_id' => 6,
+            ]);
 
-        $karyawan = Karyawan::create([
-            'user_id' => $user->id,
-            'departemen_id' => $validated['departemen_id'],
-            'jabatan_id' => $validated['jabatan_id'],
-            'nama_posisi' => $validated['nama_posisi'] ?? null,
-            'golongan_id' => $validated['golongan_id'],
-            'ptkp_id' => $validated['ptkp_id'],
-            'atasan_id' => $validated['atasan_id'] ?? null, 
-            'nik_internal' => $validated['nik_internal'],
-            'nama_lengkap' => $validated['nama_lengkap'],
-            'jenis_kelamin' => $validated['jenis_kelamin'],
-            'tempat_lahir' => $validated['tempat_lahir'],
-            'tgl_lahir' => $validated['tgl_lahir'],
-            'agama' => $validated['agama'],
-            'status_pernikahan' => $validated['status_pernikahan'],
-            'alamat_ktp' => $validated['alamat_ktp'],
-            'alamat_domisili' => $alamatDomisili,
-            'email_kantor' => $validated['email_kantor'],
-            'no_telp' => $validated['no_telp'] ?? null,
-            'tgl_bergabung' => $validated['tgl_bergabung'],
-            'no_ktp_encrypted' => Crypt::encryptString($validated['no_ktp']),
-            'npwp_encrypted' => !empty($validated['npwp']) ? Crypt::encryptString($validated['npwp']) : null,
-            'no_rek_bca_encrypted' => !empty($validated['no_rek_bca']) ? Crypt::encryptString($validated['no_rek_bca']) : null,
-            'no_bpjs_kesehatan' => $validated['no_bpjs_kesehatan'] ?? null,
-            'no_bpjs_ketenagakerjaan' => $validated['no_bpjs_ketenagakerjaan'] ?? null,
-            'nama_kontak_darurat' => $validated['nama_kontak_darurat'],
-            'no_telp_darurat' => $validated['no_telp_darurat'],
-            'status_aktif' => true,
-        ]);
+            $karyawan = Karyawan::create([
+                'user_id' => $user->id,
+                'departemen_id' => $validated['departemen_id'],
+                'jabatan_id' => $validated['jabatan_id'],
+                'nama_posisi' => $validated['nama_posisi'] ?? null,
+                'golongan_id' => $validated['golongan_id'],
+                'ptkp_id' => $validated['ptkp_id'],
+                'atasan_id' => $validated['atasan_id'] ?? null,
+                'nik_internal' => $validated['nik_internal'],
+                'nama_lengkap' => $validated['nama_lengkap'],
+                'jenis_kelamin' => $validated['jenis_kelamin'],
+                'tempat_lahir' => $validated['tempat_lahir'],
+                'tgl_lahir' => $validated['tgl_lahir'],
+                'agama' => $validated['agama'],
+                'status_pernikahan' => $validated['status_pernikahan'],
+                'alamat_ktp' => $validated['alamat_ktp'],
+                'alamat_domisili' => $alamatDomisili,
+                'email_kantor' => $validated['email_kantor'],
+                'no_telp' => $validated['no_telp'] ?? null,
+                'tgl_bergabung' => $validated['tgl_bergabung'],
+                'no_ktp_encrypted' => Crypt::encryptString($validated['no_ktp']),
+                'npwp_encrypted' => ! empty($validated['npwp']) ? Crypt::encryptString($validated['npwp']) : null,
+                'no_rek_bca_encrypted' => ! empty($validated['no_rek_bca']) ? Crypt::encryptString($validated['no_rek_bca']) : null,
+                'no_bpjs_kesehatan' => $validated['no_bpjs_kesehatan'] ?? null,
+                'no_bpjs_ketenagakerjaan' => $validated['no_bpjs_ketenagakerjaan'] ?? null,
+                'nama_kontak_darurat' => $validated['nama_kontak_darurat'],
+                'no_telp_darurat' => $validated['no_telp_darurat'],
+                'status_aktif' => true,
+            ]);
 
-        // Simpan Data Anggota Keluarga jika diisi
-        if (!empty($request->keluargas)) {
-            foreach ($request->keluargas as $kel) {
-                \App\Models\KeluargaKaryawan::create([
-                    'karyawan_id' => $karyawan->id,
-                    'jenis_relasi' => $kel['jenis_relasi'],
-                    'nama_anggota' => $kel['nama_anggota'],
-                    'nik_keluarga_encrypted' => !empty($kel['nik_keluarga']) ? Crypt::encryptString($kel['nik_keluarga']) : null,
-                    'tgl_lahir' => $kel['tgl_lahir'] ?? null,
-                    'jenis_kelamin' => $kel['jenis_kelamin'],
-                    'status_tanggungan_bpjs' => $kel['status_tanggungan_bpjs'] ?? false,
-                ]);
+            // Simpan Data Anggota Keluarga jika diisi
+            if (! empty($request->keluargas)) {
+                foreach ($request->keluargas as $kel) {
+                    KeluargaKaryawan::create([
+                        'karyawan_id' => $karyawan->id,
+                        'jenis_relasi' => $kel['jenis_relasi'],
+                        'nama_anggota' => $kel['nama_anggota'],
+                        'nik_keluarga_encrypted' => ! empty($kel['nik_keluarga']) ? Crypt::encryptString($kel['nik_keluarga']) : null,
+                        'tgl_lahir' => $kel['tgl_lahir'] ?? null,
+                        'jenis_kelamin' => $kel['jenis_kelamin'],
+                        'status_tanggungan_bpjs' => $kel['status_tanggungan_bpjs'] ?? false,
+                    ]);
+                }
+            }
+
+            DB::commit();
+
+            return redirect()->route('karyawan.index')->with('success', 'Karyawan beserta data keluarga berhasil didaftarkan!');
+        } catch (\Exception $e) {
+            DB::rollBack();
+            report($e);
+
+            return back()->withErrors(['error' => self::PESAN_GAGAL_SIMPAN]);
+        }
+    }
+
+    public function edit($id)
+    {
+        $karyawan = Karyawan::with(['user', 'keluargas'])->findOrFail($id);
+
+        try {
+            $karyawan->no_ktp = Crypt::decryptString($karyawan->no_ktp_encrypted);
+        } catch (\Exception $e) {
+            $karyawan->no_ktp = '';
+        }
+        try {
+            $karyawan->npwp = $karyawan->npwp_encrypted ? Crypt::decryptString($karyawan->npwp_encrypted) : '';
+        } catch (\Exception $e) {
+            $karyawan->npwp = '';
+        }
+        try {
+            $karyawan->no_rek_bca = $karyawan->no_rek_bca_encrypted ? Crypt::decryptString($karyawan->no_rek_bca_encrypted) : '';
+        } catch (\Exception $e) {
+            $karyawan->no_rek_bca = '';
+        }
+
+        // Dekripsi NIK Anggota Keluarga
+        foreach ($karyawan->keluargas as $keluarga) {
+            try {
+                $keluarga->nik_keluarga = $keluarga->nik_keluarga_encrypted ? Crypt::decryptString($keluarga->nik_keluarga_encrypted) : '';
+            } catch (\Exception $e) {
+                $keluarga->nik_keluarga = '';
             }
         }
 
-        DB::commit();
-        return redirect()->route('karyawan.index')->with('success', 'Karyawan beserta data keluarga berhasil didaftarkan!');
-    } catch (\Exception $e) {
-        DB::rollBack();
-        return back()->withErrors(['error' => 'Gagal menyimpan data: ' . $e->getMessage()]);
-    }
-}
-
-    public function edit($id)
-{
-    $karyawan = Karyawan::with(['user', 'keluargas'])->findOrFail($id);
-
-    try { $karyawan->no_ktp = Crypt::decryptString($karyawan->no_ktp_encrypted); } catch (\Exception $e) { $karyawan->no_ktp = ''; }
-    try { $karyawan->npwp = $karyawan->npwp_encrypted ? Crypt::decryptString($karyawan->npwp_encrypted) : ''; } catch (\Exception $e) { $karyawan->npwp = ''; }
-    try { $karyawan->no_rek_bca = $karyawan->no_rek_bca_encrypted ? Crypt::decryptString($karyawan->no_rek_bca_encrypted) : ''; } catch (\Exception $e) { $karyawan->no_rek_bca = ''; }
-
-    // Dekripsi NIK Anggota Keluarga
-    foreach ($karyawan->keluargas as $keluarga) {
-        try {
-            $keluarga->nik_keluarga = $keluarga->nik_keluarga_encrypted ? Crypt::decryptString($keluarga->nik_keluarga_encrypted) : '';
-        } catch (\Exception $e) {
-            $keluarga->nik_keluarga = '';
-        }
+        return Inertia::render('Kepegawaian/Karyawan/Edit', [
+            'karyawan' => $karyawan,
+            'departemens' => Departemen::orderBy('nama_departemen')->get(),
+            'jabatans' => Jabatan::orderBy('nama_jabatan')->get(),
+            'golongans' => Golongan::orderBy('kode_golongan')->get(),
+            'ptkps' => DB::table('master_ptkps')->get(),
+            'atasans' => Karyawan::where('status_aktif', true)->where('id', '!=', $id)->orderBy('nama_lengkap')->get(),
+            'kembaliUrl' => $this->urlDaftar(),
+        ]);
     }
 
-    return Inertia::render('Kepegawaian/Karyawan/Edit', [
-        'karyawan' => $karyawan,
-        'departemens' => Departemen::orderBy('nama_departemen')->get(),
-        'jabatans' => Jabatan::orderBy('nama_jabatan')->get(),
-        'golongans' => Golongan::orderBy('kode_golongan')->get(),
-        'ptkps' => DB::table('master_ptkps')->get(),
-        'atasans' => Karyawan::where('status_aktif', true)->where('id', '!=', $id)->orderBy('nama_lengkap')->get(),
-        'kembaliUrl' => $this->urlDaftar(),
-    ]);
-}
-   public function update(Request $request, $id)
+    public function update(Request $request, $id)
     {
         $karyawan = Karyawan::findOrFail($id);
 
         $validated = $request->validate([
-            'nik_internal' => 'required|string|max:50|unique:karyawans,nik_internal,' . $karyawan->id,
+            'nik_internal' => [
+                'required', 'string', 'max:50', 'bail',
+                Rule::unique('karyawans', 'nik_internal')->ignore($karyawan->id),
+                Rule::unique('users', 'username')->ignore($karyawan->user_id),
+            ],
             'nama_lengkap' => 'required|string|max:150',
             'jenis_kelamin' => 'required|in:Laki-laki,Perempuan',
             'tempat_lahir' => 'required|string|max:100',
@@ -256,18 +301,22 @@ class KaryawanController extends Controller
             'status_pernikahan' => 'required|string|max:30',
             'alamat_ktp' => 'required|string',
             'alamat_domisili' => 'required|string',
-            'email_kantor' => 'required|email|unique:karyawans,email_kantor,' . $karyawan->id,
+            'email_kantor' => [
+                'required', 'email', 'bail',
+                Rule::unique('karyawans', 'email_kantor')->ignore($karyawan->id),
+                Rule::unique('users', 'email')->ignore($karyawan->user_id),
+            ],
             'no_telp' => 'nullable|string|max:20',
             'tgl_bergabung' => 'required|date',
             'departemen_id' => 'required|exists:departemens,id',
             'jabatan_id' => 'required|exists:jabatans,id',
-        'nama_posisi' => 'nullable|string|max:150', // judul posisi di bagan (mis. Head of Artistic)
+            'nama_posisi' => 'nullable|string|max:150', // judul posisi di bagan (mis. Head of Artistic)
             'golongan_id' => 'required|exists:golongans,id',
             'ptkp_id' => 'required|exists:master_ptkps,id',
-            
+
             // FIX 1: Gunakan not_in:$id bukan different:id
-            'atasan_id' => 'nullable|exists:karyawans,id|not_in:' . $karyawan->id, 
-            
+            'atasan_id' => 'nullable|exists:karyawans,id|not_in:'.$karyawan->id,
+
             'no_ktp' => 'required|string',
             'npwp' => 'nullable|string',
             'no_rek_bca' => 'nullable|string',
@@ -285,16 +334,16 @@ class KaryawanController extends Controller
             'keluargas.*.tgl_lahir' => 'nullable|date',
             'keluargas.*.jenis_kelamin' => 'required|in:Laki-laki,Perempuan',
             'keluargas.*.status_tanggungan_bpjs' => 'boolean',
-        ]);
+        ], $this->pesanKeunikan());
 
         // GATEKEEPER EXIT CLEARANCE (Tetap dipertahankan)
         if ($karyawan->status_aktif == true && $validated['status_aktif'] == false) {
-            $asetDitahan = \App\Models\Aset::where('penanggung_jawab_id', $id)->where('status', 'Dipakai')->count();
-            $hutangKasbon = \App\Models\PinjamanKaryawan::where('karyawan_id', $id)->whereIn('status', ['Pending', 'Menunggu Pencairan', 'Menunggu Approval Direktur', 'Berjalan'])->count();
+            $asetDitahan = Aset::where('penanggung_jawab_id', $id)->where('status', 'Dipakai')->count();
+            $hutangKasbon = PinjamanKaryawan::where('karyawan_id', $id)->whereIn('status', ['Pending', 'Menunggu Pencairan', 'Menunggu Approval Direktur', 'Berjalan'])->count();
 
             if ($asetDitahan > 0 || $hutangKasbon > 0) {
                 return back()->withErrors([
-                    'error' => "EXIT CLEARANCE DITOLAK: Karyawan ini tidak bisa dinon-aktifkan karena masih memegang {$asetDitahan} Aset Perusahaan dan memiliki {$hutangKasbon} tunggakan Kasbon. Lakukan serah terima aset dan pelunasan di Finance terlebih dahulu!"
+                    'error' => "EXIT CLEARANCE DITOLAK: Karyawan ini tidak bisa dinon-aktifkan karena masih memegang {$asetDitahan} Aset Perusahaan dan memiliki {$hutangKasbon} tunggakan Kasbon. Lakukan serah terima aset dan pelunasan di Finance terlebih dahulu!",
                 ]);
             }
         }
@@ -329,12 +378,12 @@ class KaryawanController extends Controller
                 'email_kantor' => $validated['email_kantor'],
                 'no_telp' => $validated['no_telp'] ?? null,
                 'tgl_bergabung' => $validated['tgl_bergabung'],
-                
+
                 // Gunakan !empty untuk menghindari error passing null ke Crypt
                 'no_ktp_encrypted' => Crypt::encryptString($validated['no_ktp']),
-                'npwp_encrypted' => !empty($validated['npwp']) ? Crypt::encryptString($validated['npwp']) : null,
-                'no_rek_bca_encrypted' => !empty($validated['no_rek_bca']) ? Crypt::encryptString($validated['no_rek_bca']) : null,
-                
+                'npwp_encrypted' => ! empty($validated['npwp']) ? Crypt::encryptString($validated['npwp']) : null,
+                'no_rek_bca_encrypted' => ! empty($validated['no_rek_bca']) ? Crypt::encryptString($validated['no_rek_bca']) : null,
+
                 'no_bpjs_kesehatan' => $validated['no_bpjs_kesehatan'] ?? null,
                 'no_bpjs_ketenagakerjaan' => $validated['no_bpjs_ketenagakerjaan'] ?? null,
                 'nama_kontak_darurat' => $validated['nama_kontak_darurat'],
@@ -343,16 +392,16 @@ class KaryawanController extends Controller
             ]);
 
             // FIX 3: UPDATE KELUARGA (Hapus data lama, simpan data baru dari form)
-            \App\Models\KeluargaKaryawan::where('karyawan_id', $karyawan->id)->delete();
-            
-            if (!empty($request->keluargas)) {
+            KeluargaKaryawan::where('karyawan_id', $karyawan->id)->delete();
+
+            if (! empty($request->keluargas)) {
                 foreach ($request->keluargas as $kel) {
-                    \App\Models\KeluargaKaryawan::create([
+                    KeluargaKaryawan::create([
                         'karyawan_id' => $karyawan->id,
                         'jenis_relasi' => $kel['jenis_relasi'],
                         'nama_anggota' => $kel['nama_anggota'],
-                        'nik_keluarga_encrypted' => !empty($kel['nik_keluarga']) ? Crypt::encryptString($kel['nik_keluarga']) : null,
-                        'tgl_lahir' => !empty($kel['tgl_lahir']) ? $kel['tgl_lahir'] : null,
+                        'nik_keluarga_encrypted' => ! empty($kel['nik_keluarga']) ? Crypt::encryptString($kel['nik_keluarga']) : null,
+                        'tgl_lahir' => ! empty($kel['tgl_lahir']) ? $kel['tgl_lahir'] : null,
                         'jenis_kelamin' => $kel['jenis_kelamin'],
                         'status_tanggungan_bpjs' => $kel['status_tanggungan_bpjs'] ?? false,
                     ]);
@@ -360,25 +409,28 @@ class KaryawanController extends Controller
             }
 
             DB::commit();
+
             return redirect($this->urlDaftar())->with('success', 'Data Karyawan berhasil diperbarui!');
         } catch (\Exception $e) {
             DB::rollBack();
-            return back()->withErrors(['error' => 'Gagal memperbarui data: ' . $e->getMessage()]);
+            report($e);
+
+            return back()->withErrors(['error' => self::PESAN_GAGAL_SIMPAN]);
         }
     }
-    
+
     public function destroy($id)
     {
         $karyawan = Karyawan::findOrFail($id);
-        
-        $asetDitahan = \App\Models\Aset::where('penanggung_jawab_id', $id)->count();
-        $hutangKasbon = \App\Models\PinjamanKaryawan::where('karyawan_id', $id)
+
+        $asetDitahan = Aset::where('penanggung_jawab_id', $id)->count();
+        $hutangKasbon = PinjamanKaryawan::where('karyawan_id', $id)
             ->whereIn('status', ['Pending', 'Menunggu Pencairan', 'Menunggu Approval Direktur', 'Berjalan'])
             ->count();
 
         if ($asetDitahan > 0 || $hutangKasbon > 0) {
             return back()->withErrors([
-                'error' => "PENGHAPUSAN DITOLAK: Karyawan ini masih terikat dengan {$asetDitahan} Aset Perusahaan dan {$hutangKasbon} tunggakan Kasbon."
+                'error' => "PENGHAPUSAN DITOLAK: Karyawan ini masih terikat dengan {$asetDitahan} Aset Perusahaan dan {$hutangKasbon} tunggakan Kasbon.",
             ]);
         }
 
@@ -386,60 +438,63 @@ class KaryawanController extends Controller
         try {
             $userId = $karyawan->user_id;
             $karyawan->delete();
-            User::where('id', $userId)->delete(); 
+            User::where('id', $userId)->delete();
 
             DB::commit();
+
             return redirect($this->urlDaftar())->with('success', 'Karyawan dan akun loginnya berhasil dihapus.');
-        } catch (\Illuminate\Database\QueryException $e) {
+        } catch (QueryException $e) {
             DB::rollBack();
+
             return back()->withErrors([
-                'error' => 'SISTEM MENOLAK: Karyawan ini tidak dapat dihapus karena sudah memiliki riwayat transaksi (Absensi/Cuti/SPJ/Lembur) di sistem. Silakan Edit dan ubah statusnya menjadi "NON-AKTIF" sebagai gantinya.'
+                'error' => 'SISTEM MENOLAK: Karyawan ini tidak dapat dihapus karena sudah memiliki riwayat transaksi (Absensi/Cuti/SPJ/Lembur) di sistem. Silakan Edit dan ubah statusnya menjadi "NON-AKTIF" sebagai gantinya.',
             ]);
         } catch (\Exception $e) {
             DB::rollBack();
-            return back()->withErrors(['error' => 'Gagal menghapus data: ' . $e->getMessage()]);
+
+            return back()->withErrors(['error' => 'Gagal menghapus data: '.$e->getMessage()]);
         }
     }
 
     public function show($id)
-{
-    $tahunSekarang = date('Y');
+    {
+        $tahunSekarang = date('Y');
 
-    $karyawan = Karyawan::with([
-        'departemen',
-        'jabatan',
-        'atasan',
-        'keluargas',
-        'dokumens',
-        'riwayatJabatans.jabatan',
-        'riwayatGajis',
-        'user.role',
-        'golongan',
-        'ptkp'
-    ])->findOrFail($id);
+        $karyawan = Karyawan::with([
+            'departemen',
+            'jabatan',
+            'atasan',
+            'keluargas',
+            'dokumens',
+            'riwayatJabatans.jabatan',
+            'riwayatGajis',
+            'user.role',
+            'golongan',
+            'ptkp',
+        ])->findOrFail($id);
 
-    // Flag untuk label atasan kosong
-    $karyawan->setAttribute('is_direksi', $karyawan->isDireksi());
+        // Flag untuk label atasan kosong
+        $karyawan->setAttribute('is_direksi', $karyawan->isDireksi());
 
-    // Load Saldo Cuti Tahun Ini
-    $saldoCuti = \App\Models\SaldoCuti::where('karyawan_id', $id)
-        ->where('tahun_periode', $tahunSekarang)
-        ->first();
+        // Load Saldo Cuti Tahun Ini
+        $saldoCuti = SaldoCuti::where('karyawan_id', $id)
+            ->where('tahun_periode', $tahunSekarang)
+            ->first();
 
-    // Load Riwayat Cuti Karyawan
-    $riwayatCuti = \App\Models\PengajuanCuti::where('karyawan_id', $id)
-        ->orderBy('created_at', 'desc')
-        ->get();
+        // Load Riwayat Cuti Karyawan
+        $riwayatCuti = PengajuanCuti::where('karyawan_id', $id)
+            ->orderBy('created_at', 'desc')
+            ->get();
 
-    return Inertia::render('Kepegawaian/Karyawan/Show', [
-        'karyawan' => $karyawan,
-        'saldoCuti' => $saldoCuti ?? ['hak_cuti_tahunan' => 12, 'cuti_terpakai' => 0],
-        'riwayatCuti' => $riwayatCuti,
-        'jabatans' => \App\Models\Jabatan::all(),
-        'bawahans' => Karyawan::where('atasan_id', $id)->get(),
-        'kembaliUrl' => $this->urlDaftar(),
-    ]);
-}
+        return Inertia::render('Kepegawaian/Karyawan/Show', [
+            'karyawan' => $karyawan,
+            'saldoCuti' => $saldoCuti ?? ['hak_cuti_tahunan' => 12, 'cuti_terpakai' => 0],
+            'riwayatCuti' => $riwayatCuti,
+            'jabatans' => Jabatan::all(),
+            'bawahans' => Karyawan::where('atasan_id', $id)->get(),
+            'kembaliUrl' => $this->urlDaftar(),
+        ]);
+    }
 
     public function updateGaji(Request $request, $id)
     {
@@ -450,27 +505,29 @@ class KaryawanController extends Controller
 
         DB::beginTransaction();
         try {
-            $riwayatAktif = \App\Models\RiwayatGaji::where('karyawan_id', $id)
+            $riwayatAktif = RiwayatGaji::where('karyawan_id', $id)
                 ->whereNull('effective_date_end')
                 ->orderBy('effective_date_start', 'desc')
                 ->first();
 
             if ($riwayatAktif) {
-                $tanggalTutup = \Carbon\Carbon::parse($request->effective_date_start)->subDay()->toDateString();
+                $tanggalTutup = Carbon::parse($request->effective_date_start)->subDay()->toDateString();
                 $riwayatAktif->update(['effective_date_end' => $tanggalTutup]);
             }
 
-            \App\Models\RiwayatGaji::create([
+            RiwayatGaji::create([
                 'karyawan_id' => $id,
                 'nominal_gaji_pokok' => $request->nominal_gaji_pokok,
                 'effective_date_start' => $request->effective_date_start,
             ]);
 
             DB::commit();
+
             return back()->with('success', 'Riwayat Gaji berhasil diperbarui.');
         } catch (\Exception $e) {
             DB::rollBack();
-            return back()->withErrors(['error' => 'Gagal memperbarui gaji: ' . $e->getMessage()]);
+
+            return back()->withErrors(['error' => 'Gagal memperbarui gaji: '.$e->getMessage()]);
         }
     }
 
@@ -483,17 +540,17 @@ class KaryawanController extends Controller
 
         DB::beginTransaction();
         try {
-            $riwayatAktif = \App\Models\RiwayatJabatan::where('karyawan_id', $id)
+            $riwayatAktif = RiwayatJabatan::where('karyawan_id', $id)
                 ->whereNull('effective_date_end')
                 ->orderBy('effective_date_start', 'desc')
                 ->first();
 
             if ($riwayatAktif) {
-                $tanggalTutup = \Carbon\Carbon::parse($request->effective_date_start)->subDay()->toDateString();
+                $tanggalTutup = Carbon::parse($request->effective_date_start)->subDay()->toDateString();
                 $riwayatAktif->update(['effective_date_end' => $tanggalTutup]);
             }
 
-            \App\Models\RiwayatJabatan::create([
+            RiwayatJabatan::create([
                 'karyawan_id' => $id,
                 'jabatan_id' => $request->jabatan_id,
                 'effective_date_start' => $request->effective_date_start,
@@ -503,17 +560,19 @@ class KaryawanController extends Controller
             $karyawan->update(['jabatan_id' => $request->jabatan_id]);
 
             DB::commit();
+
             return back()->with('success', 'Riwayat Jabatan berhasil diperbarui.');
         } catch (\Exception $e) {
             DB::rollBack();
-            return back()->withErrors(['error' => 'Gagal memperbarui jabatan: ' . $e->getMessage()]);
+
+            return back()->withErrors(['error' => 'Gagal memperbarui jabatan: '.$e->getMessage()]);
         }
     }
 
     // ====================================================================
     // FITUR BARU: MANAJEMEN UPLOAD DOKUMEN KARYAWAN
     // ====================================================================
-    
+
     public function uploadDokumen(Request $request, $id)
     {
         $request->validate([
@@ -524,12 +583,12 @@ class KaryawanController extends Controller
 
         try {
             $karyawan = Karyawan::findOrFail($id);
-            
+
             if ($request->hasFile('file_dokumen')) {
                 $file = $request->file('file_dokumen');
                 // Format Nama File: NIK_JenisDokumen_Timestamp.ext
-                $fileName = $karyawan->nik_internal . '_' . str_replace(' ', '', $request->jenis_dokumen) . '_' . time() . '.' . $file->getClientOriginalExtension();
-                
+                $fileName = $karyawan->nik_internal.'_'.str_replace(' ', '', $request->jenis_dokumen).'_'.time().'.'.$file->getClientOriginalExtension();
+
                 // Simpan ke storage/app/public/dokumen_karyawan
                 $filePath = $file->storeAs('dokumen_karyawan', $fileName, 'public');
 
@@ -537,13 +596,13 @@ class KaryawanController extends Controller
                     'karyawan_id' => $karyawan->id,
                     'jenis_dokumen' => $request->jenis_dokumen,
                     'nama_dokumen' => $request->nama_dokumen,
-                    'file_path' => '/storage/' . $filePath,
+                    'file_path' => '/storage/'.$filePath,
                 ]);
 
                 return back()->with('success', 'Dokumen berhasil diunggah.');
             }
         } catch (\Exception $e) {
-            return back()->withErrors(['error' => 'Gagal mengunggah dokumen: ' . $e->getMessage()]);
+            return back()->withErrors(['error' => 'Gagal mengunggah dokumen: '.$e->getMessage()]);
         }
     }
 
@@ -551,7 +610,7 @@ class KaryawanController extends Controller
     {
         try {
             $dokumen = DokumenKaryawan::where('karyawan_id', $karyawanId)->findOrFail($dokumenId);
-            
+
             // Hapus file fisik dari server
             $pathParts = explode('/storage/', $dokumen->file_path);
             if (isset($pathParts[1])) {
@@ -563,7 +622,7 @@ class KaryawanController extends Controller
 
             return back()->with('success', 'Dokumen berhasil dihapus.');
         } catch (\Exception $e) {
-            return back()->withErrors(['error' => 'Gagal menghapus dokumen: ' . $e->getMessage()]);
+            return back()->withErrors(['error' => 'Gagal menghapus dokumen: '.$e->getMessage()]);
         }
     }
 
@@ -575,7 +634,7 @@ class KaryawanController extends Controller
 
         try {
             $karyawan = Karyawan::findOrFail($id);
-            
+
             if ($request->hasFile('foto_profil')) {
                 // Jika sudah punya foto sebelumnya, hapus foto lama agar server tidak penuh
                 if ($karyawan->foto_profil) {
@@ -584,20 +643,20 @@ class KaryawanController extends Controller
                 }
 
                 $file = $request->file('foto_profil');
-                $fileName = 'avatar_' . $karyawan->nik_internal . '_' . time() . '.' . $file->getClientOriginalExtension();
-                
+                $fileName = 'avatar_'.$karyawan->nik_internal.'_'.time().'.'.$file->getClientOriginalExtension();
+
                 // Simpan ke folder public/profil_karyawan
                 $filePath = $file->storeAs('profil_karyawan', $fileName, 'public');
 
                 // Update database
                 $karyawan->update([
-                    'foto_profil' => '/storage/' . $filePath
+                    'foto_profil' => '/storage/'.$filePath,
                 ]);
 
                 return back()->with('success', 'Foto profil berhasil diperbarui.');
             }
         } catch (\Exception $e) {
-            return back()->withErrors(['error' => 'Gagal mengunggah foto: ' . $e->getMessage()]);
+            return back()->withErrors(['error' => 'Gagal mengunggah foto: '.$e->getMessage()]);
         }
     }
 }
