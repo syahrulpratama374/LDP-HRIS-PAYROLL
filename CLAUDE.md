@@ -53,7 +53,10 @@ Docker: `docker-compose up` brings up `app` (php-fpm), nginx on :8000, MySQL 8 (
 `PayrollController@generate` builds `Payroll` + `DetailPayroll` rows per active karyawan per month/year inside a transaction, from `MasterKomponenPayroll`, PTKP, attendance lateness, approved overtime and loan installments (`CicilanPinjaman`). Only `Draft` payrolls are regenerated; `finalize` makes them immutable.
 
 ### Runtime settings
-`Pengaturan` is a key/value table (`kunci`/`nilai`) read at runtime for business parameters (e.g. `denda_terlambat`, `tarif_lembur_per_jam`, `fonnte_api_key`). `App\Services\WhatsAppService::sendNotification` sends WhatsApp messages via Fonnte using that key.
+`Pengaturan` is a key/value table (`kunci`/`nilai`) read at runtime for business parameters (e.g. `denda_terlambat`, `tarif_lembur_per_jam`). `PengaturanController@index` sends **all** rows to props, so never store secrets there.
+
+### WhatsApp (Fonnte)
+`config/whatsapp.php` (env `WA_ENABLED`, `WA_DRIVER` log|fonnte|fake, `FONNTE_TOKEN`, `WA_TEST_RECIPIENT`, `WA_LOG_RETENSI_HARI`). Entry point `App\Services\WhatsApp\WhatsApp::antrekan($nomor, $template, $data, $karyawanId)`: writes a `whatsapp_logs` row (masked number, encrypted `isi_pesan`, status antri/terkirim/gagal/dilewati) and dispatches `App\Jobs\KirimPesanWhatsApp` (3 tries, backoff 60/300/900 s, encrypted payload). Outside `production` every message is redirected to `WA_TEST_RECIPIENT`; if empty it is only logged (`dilewati`). All message text lives in `App\Services\WhatsApp\TemplatePesan`. For Notifications use `WhatsAppChannel::class` in `via()` and return `PesanWhatsApp` from `toWhatsApp()`; `User::routeNotificationForWhatsApp()` returns `karyawan->no_telp`.
 
 ### Frontend
 Pages resolve from `resources/js/Pages/**/{Name}.jsx` via `Inertia::render('Folder/Name')`. Layouts in `resources/js/Layouts` (`AuthenticatedLayout` for every logged-in page, `GuestLayout` for most auth pages); shared components in `resources/js/Components`; icons from `lucide-react`; `Utils/formatRupiah.js` for currency. Use Ziggy's `route('name')` for URLs.
@@ -73,6 +76,8 @@ Bagian ini **mengalahkan** guideline umum di blok `<laravel-boost-guidelines>` d
 - Build frontend: **dari host** dengan `npm run build`. Jangan build di container `ldp_vite` (jalan sebagai root, membuat `public/build` milik root lalu build dari host gagal `EACCES`).
 - **Container harus sudah jalan sebelum membuka `claude`**, karena MCP `laravel-boost` dijalankan lewat `docker exec -i ldp_app php artisan boost:mcp` (scope local, tersimpan di `~/.claude.json`, tidak ada `.mcp.json`).
 - URL aplikasi: `http://localhost:8000` (nginx). Vite dev server: `:5173`.
+- Worker queue: service `queue` (container `ldp_queue`, user `www-data`) menjalankan `php artisan queue:work --tries=3` dengan driver `database` dan restart otomatis. **Setelah kode PHP berubah, jalankan `docker compose exec -T app php artisan queue:restart`** agar worker memuat kode baru (worker juga berhenti sendiri tiap jam lalu dihidupkan ulang). Log worker: `docker compose logs -f queue`.
+- Scheduler (`schedule:work`) **tidak** berjalan di docker-compose, jadi jadwal di `routes/console.php` (termasuk `ldp:daily-automation` dan `model:prune` riwayat WhatsApp) belum berjalan otomatis di lokal.
 
 ### Akun uji
 - Daftar akun uji per role ada di `docs_la/10_progres_dan_antrean.md` §5. Login memakai **username**. Password **tidak** ditulis di file ini.

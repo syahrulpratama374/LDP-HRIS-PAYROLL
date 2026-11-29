@@ -2,6 +2,8 @@
 
 namespace App\Services\WhatsApp;
 
+use App\Jobs\KirimPesanWhatsApp;
+use App\Models\WhatsappLog;
 use App\Services\WhatsApp\Driver\DriverWhatsApp;
 use App\Services\WhatsApp\Driver\FakeDriver;
 use App\Services\WhatsApp\Driver\FonnteDriver;
@@ -73,5 +75,46 @@ class WhatsApp
         }
 
         return new RencanaKirim(RencanaKirim::KIRIM, $nomorAsli, $pesan, false, $tersamar);
+    }
+
+    /**
+     * Catat lalu antrekan pesan dari template. Tidak pernah melempar karena nomor/konfigurasi;
+     * hasil keputusan tercatat di status log (antri/dilewati/gagal).
+     *
+     * @param  array<string, scalar|null>  $data
+     */
+    public function antrekan(?string $nomor, string $template, array $data = [], ?int $karyawanId = null): WhatsappLog
+    {
+        return $this->antrekanPesan($nomor, TemplatePesan::isi($template, $data), $template, $karyawanId);
+    }
+
+    /**
+     * Catat lalu antrekan pesan berisi teks jadi. $jenis disimpan di kolom template.
+     */
+    public function antrekanPesan(?string $nomor, string $pesan, string $jenis, ?int $karyawanId = null): WhatsappLog
+    {
+        $rencana = $this->rencanakan($nomor, $pesan);
+
+        $log = WhatsappLog::create([
+            'karyawan_id' => $karyawanId,
+            'nomor_tersamar' => $rencana->nomorAsliTersamar,
+            'template' => $jenis,
+            'isi_pesan' => $rencana->pesan,
+            'driver' => $this->namaDriver(),
+            'mode_uji' => $rencana->modeUji,
+            'status' => match ($rencana->keputusan) {
+                RencanaKirim::KIRIM => WhatsappLog::STATUS_ANTRI,
+                RencanaKirim::DILEWATI => WhatsappLog::STATUS_DILEWATI,
+                default => WhatsappLog::STATUS_GAGAL,
+            },
+            'respons_ringkas' => $rencana->alasan,
+        ]);
+
+        if ($rencana->akanDikirim()) {
+            // Job baru dikirim setelah transaksi DB (bila ada) berhasil di-commit
+            KirimPesanWhatsApp::dispatch($log->id, $rencana->tujuan)->afterCommit();
+        }
+
+        return $log->refresh();
     }
 }
