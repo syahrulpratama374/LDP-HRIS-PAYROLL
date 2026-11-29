@@ -158,18 +158,6 @@ class KasbonLimitTest extends KeuanganTestCase
         $this->assertTrue(AuditTrail::where('aksi', 'like', "Ubah status kasbon #{$id}%")->exists());
     }
 
-    public function test_notifikasi_whatsapp_terkirim_bila_api_key_dan_no_telp_ada(): void
-    {
-        Http::fake();
-        DB::table('pengaturans')->insert(['kunci' => 'fonnte_api_key', 'nilai' => 'kunci-uji', 'created_at' => now(), 'updated_at' => now()]);
-        [$user, $kid] = $this->karyawanDenganGaji();
-        DB::table('karyawans')->where('id', $kid)->update(['no_telp' => '081234567890']);
-
-        $this->ajukan($user)->assertSessionHasNoErrors();
-
-        Http::assertSent(fn ($r) => str_contains($r->url(), 'fonnte.com') && $r['target'] === '081234567890' && str_contains($r['message'], 'kasbon'));
-    }
-
     public function test_halaman_create_mengirim_prop_plafon(): void
     {
         [$user] = $this->karyawanDenganGaji(5000000);

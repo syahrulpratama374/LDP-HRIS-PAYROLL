@@ -19,12 +19,16 @@ class PinjamanController extends Controller
     {
     }
 
-    /** Kirim WhatsApp tanpa pernah menggagalkan transaksi utama. */
-    private function notifikasiWa($karyawan, string $pesan): void
+    /**
+     * Antrekan WhatsApp (template TemplatePesan) tanpa pernah menggagalkan transaksi utama.
+     *
+     * @param  array<string, scalar|null>  $data
+     */
+    private function notifikasiWa($karyawan, string $template, array $data): void
     {
         try {
             if ($karyawan && $karyawan->no_telp) {
-                WhatsAppService::sendNotification($karyawan->no_telp, $pesan);
+                WhatsAppService::sendNotification($karyawan->no_telp, $template, $data, $karyawan->id);
             }
         } catch (\Throwable $e) {
             Log::warning('Notifikasi WhatsApp kasbon gagal: ' . $e->getMessage());
@@ -119,7 +123,10 @@ class PinjamanController extends Controller
             return back()->withErrors(['total_pinjaman' => $e->getMessage()])->withInput();
         }
 
-        $this->notifikasiWa($karyawan, "Pengajuan kasbon #{$pinjaman->id} sebesar Rp " . number_format($pinjaman->total_pinjaman, 0, ',', '.') . ' berhasil dikirim dan menunggu persetujuan.');
+        $this->notifikasiWa($karyawan, 'kasbon_diajukan', [
+            'id' => $pinjaman->id,
+            'nominal' => number_format($pinjaman->total_pinjaman, 0, ',', '.'),
+        ]);
 
         return redirect()->route('pinjaman.index')->with('success', 'Pengajuan kasbon berhasil dikirim.');
     }
@@ -269,7 +276,10 @@ class PinjamanController extends Controller
                 return $pinjaman;
             });
 
-            $this->notifikasiWa($pinjamanFinal->karyawan, "Status pengajuan kasbon #{$pinjamanFinal->id} Anda kini: {$pinjamanFinal->status}.");
+            $this->notifikasiWa($pinjamanFinal->karyawan, 'kasbon_status', [
+                'id' => $pinjamanFinal->id,
+                'status' => $pinjamanFinal->status,
+            ]);
         } catch (\DomainException $e) {
             return back()->withErrors(['error' => $e->getMessage()]);
         } catch (\Throwable $e) {
