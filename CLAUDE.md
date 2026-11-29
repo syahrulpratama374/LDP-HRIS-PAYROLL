@@ -77,7 +77,9 @@ Bagian ini **mengalahkan** guideline umum di blok `<laravel-boost-guidelines>` d
 - **Container harus sudah jalan sebelum membuka `claude`**, karena MCP `laravel-boost` dijalankan lewat `docker exec -i ldp_app php artisan boost:mcp` (scope local, tersimpan di `~/.claude.json`, tidak ada `.mcp.json`).
 - URL aplikasi: `http://localhost:8000` (nginx). Vite dev server: `:5173`.
 - Worker queue: service `queue` (container `ldp_queue`, user `www-data`) menjalankan `php artisan queue:work --tries=3` dengan driver `database` dan restart otomatis. **Setelah kode PHP berubah, jalankan `docker compose exec -T app php artisan queue:restart`** agar worker memuat kode baru (worker juga berhenti sendiri tiap jam lalu dihidupkan ulang). Log worker: `docker compose logs -f queue`.
-- Scheduler (`schedule:work`) **tidak** berjalan di docker-compose, jadi jadwal di `routes/console.php` (termasuk `ldp:daily-automation` dan `model:prune` riwayat WhatsApp) belum berjalan otomatis di lokal.
+- Scheduler **sengaja tidak** ditambahkan ke docker-compose (keputusan 2026-11-29), jadi jadwal di `routes/console.php` tidak berjalan otomatis di lokal.
+  - **Server produksi WAJIB menjalankan scheduler** (cron `* * * * * php artisan schedule:run` atau `schedule:work`): `ldp:daily-automation` (00:00) dan pembersihan `whatsapp_logs` lewat `model:prune` (01:00).
+  - Di lokal, bersihkan riwayat WhatsApp secara manual: `docker compose exec -T app php artisan model:prune --model="App\Models\WhatsappLog"`.
 
 ### Akun uji
 - Daftar akun uji per role ada di `docs_la/10_progres_dan_antrean.md` §5. Login memakai **username**. Password **tidak** ditulis di file ini.
