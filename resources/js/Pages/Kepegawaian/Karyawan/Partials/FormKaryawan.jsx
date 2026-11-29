@@ -66,33 +66,6 @@ const labelError = (kunci) => {
     return LABEL[kunci] || kunci;
 };
 
-/** Pesan validasi bawaan Laravel (bahasa Inggris) diterjemahkan untuk pola yang umum. */
-const terjemahkan = (kunci, pesan) => {
-    if (!pesan) {
-        return pesan;
-    }
-    if (/field is required/i.test(pesan)) {
-        return "Wajib diisi.";
-    }
-    if (/has already been taken/i.test(pesan)) {
-        return `${labelError(kunci)} ini sudah dipakai karyawan/akun lain.`;
-    }
-    if (/must be a valid email/i.test(pesan)) {
-        return "Format email tidak valid.";
-    }
-    if (/is not a valid date|must be a valid date/i.test(pesan)) {
-        return "Tanggal tidak valid.";
-    }
-    if (/selected .* is invalid/i.test(pesan)) {
-        return "Pilihan tidak valid.";
-    }
-    const maks = /must not be greater than (\d+) characters/i.exec(pesan);
-    if (maks) {
-        return `Maksimal ${maks[1]} karakter.`;
-    }
-    return pesan;
-};
-
 const idField = (kunci) => "f-" + kunci.replace(/\./g, "-");
 
 const formatTanggalPanjang = (nilai) => {
@@ -125,7 +98,7 @@ function Field({ name, label, wajib = false, bantuan = null, error, className = 
             </label>
             {children}
             {error ? (
-                <p className="mt-1 text-sm text-red-600">{terjemahkan(name, error)}</p>
+                <p className="mt-1 text-sm text-red-600">{error}</p>
             ) : (
                 bantuan && <p className="mt-1 text-xs text-gray-500">{bantuan}</p>
             )}
@@ -451,7 +424,7 @@ export default function FormKaryawan({
                                         >
                                             {labelError(k)}
                                         </button>
-                                        <span className="text-red-600">: {terjemahkan(k, errors[k])}</span>
+                                        <span className="text-red-600">: {errors[k]}</span>
                                     </li>
                                 ))}
                             </ul>
