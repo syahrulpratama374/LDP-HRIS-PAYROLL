@@ -73,6 +73,8 @@ Bagian ini **mengalahkan** guideline umum di blok `<laravel-boost-guidelines>` d
 - Start: `docker compose up -d` · Stop: `docker compose stop` · Status: `docker compose ps` (peringatan `version is obsolete` tidak berbahaya).
 - Artisan/Composer: `docker compose exec -T app php artisan <perintah>` atau `docker exec -i ldp_app php artisan <perintah>`; Composer: `docker compose exec -T app composer <perintah>`.
 - Test: `docker compose exec -T app php artisan test` (SQLite in-memory, tidak menyentuh DB MySQL).
+  - **Jangan jalankan `php artisan config:cache` di container development.** Config ter-cache membuat nilai `phpunit.xml` diabaikan sehingga test bisa memakai MySQL asli (RefreshDatabase = `migrate:fresh`). Jika terlanjur, jalankan `docker compose exec -T app php artisan config:clear` sebelum test. `tests/TestCase::createApplication()` menghentikan test bila config ter-cache atau DB bukan sqlite `:memory:`.
+  - `phpunit.xml` memaksa (`force="true"`, sebagai `<env>` **dan** `<server>`, karena Laravel membaca `$_SERVER` lebih dulu dan env container ada di sana) `APP_ENV=testing`, DB sqlite `:memory:`, `LOG_CHANNEL=null`, `WA_ENABLED=false`, `WA_DRIVER=fake`, token/nomor uji kosong. `Http::preventStrayRequests()` aktif di semua test: setiap HTTP keluar wajib `Http::fake()`.
 - Build frontend: **dari host** dengan `npm run build`. Jangan build di container `ldp_vite` (jalan sebagai root, membuat `public/build` milik root lalu build dari host gagal `EACCES`).
 - **Container harus sudah jalan sebelum membuka `claude`**, karena MCP `laravel-boost` dijalankan lewat `docker exec -i ldp_app php artisan boost:mcp` (scope local, tersimpan di `~/.claude.json`, tidak ada `.mcp.json`).
 - URL aplikasi: `http://localhost:8000` (nginx). Vite dev server: `:5173`.
