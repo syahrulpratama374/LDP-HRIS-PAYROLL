@@ -15,7 +15,7 @@ composer setup                 # install, .env, key, migrate, npm build
 composer dev                   # runs `php artisan dev` (server + vite etc.)
 npm run dev / npm run build    # Vite only
 php artisan migrate:fresh --seed
-php artisan db:seed                      # DatabaseSeeder runs ALL seeders (incl. MenuSeeder, UserSeeder admin), idempotent
+php artisan db:seed                      # DatabaseSeeder runs ALL seeders (incl. MenuSeeder, UserSeeder admin). WARNING: MenuSeeder TRUNCATEs menus + role_has_menus (custom Role Management changes are lost)
 
 composer test                  # config:clear + php artisan test
 php artisan test --filter=ProfileTest     # single test class / method
@@ -25,7 +25,7 @@ php artisan ldp:daily-automation   # scheduled daily 00:00 (routes/console.php)
 php artisan ai:snapshot            # regenerates AI_CONTEXT.md (dir tree, routes, live DB schema)
 ```
 
-Docker: `docker-compose up` brings up `app` (php-fpm), nginx on :8000, MySQL 8 (`ldp_hris_payroll`, root/root), Redis, and a Vite container on :5173. The local `.env` uses `DB_HOST=mysql`, so artisan commands touching the DB must run inside the `app` container (`docker exec -it ldp_app php artisan ...`). Tests use in-memory SQLite (phpunit.xml). The suite has 240 tests (as of 2026-11-27): Breeze auth/profile plus feature tests under `tests/Feature/{Kepegawaian,Keuangan,Persuratan,Spj}` and `DashboardTest`.
+Docker: `docker-compose up` brings up `app` (php-fpm), nginx on :8000, MySQL 8 (`ldp_hris_payroll`, root/root), Redis, and a Vite container on :5173. The local `.env` uses `DB_HOST=mysql`, so artisan commands touching the DB must run inside the `app` container (`docker exec -it ldp_app php artisan ...`). Tests use in-memory SQLite (phpunit.xml). The suite has 286 tests (as of 2026-11-29): Breeze auth/profile plus feature tests under `tests/Feature/{Kepegawaian,Keuangan,Persuratan,Sistem,Spj}` and `DashboardTest`.
 
 `AI_CONTEXT.md` contains a generated dump of every table's columns — check it for schema before reading migrations (regenerate with `ai:snapshot` if stale).
 
@@ -33,8 +33,10 @@ Docker: `docker-compose up` brings up `app` (php-fpm), nginx on :8000, MySQL 8 (
 
 ### Authorization is database-driven (menus ↔ roles)
 - All app routes live in `routes/web.php` inside one `['auth', 'verified', 'dynamic.role']` group. Public exceptions: asset QR scan (`/scan-aset/{kode}`) and letter verification (`/verifikasi/surat/{uuid}`, `/v/{uuid}`).
-- `App\Http\Middleware\DynamicRolePermission` allows a request only if the current **route name** exists in the `menus` table and is attached to the user's role (`role_has_menus` pivot). If no exact match, it falls back to a `LIKE '<prefix>%'` match on the first segment of the route name (e.g. any `karyawan.*` menu grants all `karyawan.*` routes). Unnamed routes bypass the check; `role_id === 1` (Admin) bypasses everything.
-- Consequence: **every new route must be named**, and needs a menu row (via `MenuSeeder` or the Role Management UI at `admin.role.index`) sharing its name prefix, or non-admins get 403.
+- `App\Http\Middleware\DynamicRolePermission` allows a request only if the current **route name** exists in the `menus` table and is attached to the user's role (`role_has_menus` pivot). If no exact match, it falls back to the menu route's **full resource prefix** (the menu route name minus its last segment): menu `admin.payroll.index` grants `admin.payroll.*` (e.g. `admin.payroll.generate`) but NOT `admin.komponen.*` or `admin.pinjaman.*`. Unnamed routes, `dashboard` and `profile.*` bypass the check; `role_id === 1` (Admin) bypasses everything. The same logic is exposed as `DynamicRolePermission::bolehAkses($user, $routeName)` (used by the dashboard to hide links that would 403) — reuse it instead of re-implementing the check.
+- Consequence: **every new route must be named**, and needs a menu row (via `MenuSeeder` or the Role Management UI at `admin.role.index`) sharing its resource prefix, or non-admins get 403. To check a role's access: `role_has_menus` joined to `menus.route_name` for that `role_id` (read-only query), or log in as a test account of that role.
+- `MenuSeeder` **truncates** `menus` and `role_has_menus` and rebuilds them. Do not run it (or a full `db:seed`) to sync a single menu/access change on an existing DB; insert the specific `menus`/`role_has_menus` rows instead (with a DB backup first).
+- IT Ticket handling has one rule: `ItTicket::bolehDitanganiOleh($user)` (role 1 Admin or 3 HC, or a karyawan in departemen `HC`), exposed as Gate `tangani-it-ticket`. `ItTicketController` (`adminIndex`/`update`) checks the Gate, and `HandleInertiaRequests::saringMenuTiket` hides the "Monitoring IT Ticket" menu (`admin.ticket.index`) from users who fail it, even if their role has the menu row. Employees submit tickets via `ticket.*`.
 - `HandleInertiaRequests` shares `auth.user` (with `role`, `karyawan.departemen`, `karyawan.jabatan`) and `auth.menus` (the role's active menu tree) to every page; the layout sidebar renders from `auth.menus`. Flash keys: `success`, `error`.
 - Role IDs are hard-coded in controllers (from `UserRoleSeeder`): 1 Admin, 2 Direktur, 3 HC, 4 Finance, 5 Supervisor, 6 Karyawan. A common pattern is `if ($user->role_id == 5)` to scope lists to the supervisor's subordinates (`karyawans.atasan_id`). `CheckRole` (`role:1,4`) and `IsAdmin` middleware also exist.
 
