@@ -55,7 +55,10 @@ class WhatsApp
         $modeUji = $this->modeUji();
 
         if (! config('whatsapp.enabled')) {
-            return new RencanaKirim(RencanaKirim::DILEWATI, null, $pesan, $modeUji, $tersamar, 'Notifikasi WhatsApp nonaktif (WA_ENABLED=false).');
+            $alasan = 'Notifikasi WhatsApp nonaktif (WA_ENABLED=false).'
+                .($modeUji && $this->nomorUji() === null ? ' WA_TEST_RECIPIENT juga kosong.' : '');
+
+            return new RencanaKirim(RencanaKirim::DILEWATI, null, $pesan, $modeUji, $tersamar, $alasan);
         }
 
         if ($modeUji) {

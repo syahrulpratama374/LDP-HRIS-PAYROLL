@@ -126,6 +126,8 @@ class MenuSeeder extends Seeder
             ['parent_id' => $sistemGroup, 'title' => 'Pengaturan Parameter Sistem', 'route_name' => 'admin.pengaturan.index', 'order' => 4],
 
             ['parent_id' => $sistemGroup, 'title' => 'Monitoring IT Ticket', 'route_name' => 'admin.ticket.index', 'order' => 5],
+            // Hanya Admin (tidak dimasukkan ke $akses role lain di bawah)
+            ['parent_id' => $sistemGroup, 'title' => 'Notifikasi WhatsApp', 'route_name' => 'admin.whatsapp.index', 'order' => 6],
         ];
         foreach ($subSistem as $m) DB::table('menus')->insert(array_merge($m, ['created_at' => now(), 'updated_at' => now()]));
 

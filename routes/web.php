@@ -9,7 +9,7 @@ use App\Http\Controllers\{
     PengajuanSpjController, PayrollController, ItTicketController, 
     SuratPeringatanController, PenilaianKinerjaController, DelegasiWewenangController,
     JabatanController, GolonganController, AuditTrailController, PengaturanController,
-    AsetController, PengumumanController, JadwalShiftController, 
+    AsetController, PengumumanController, JadwalShiftController, NotifikasiWhatsAppController,
 };
 
 use App\Http\Controllers\Persuratan\{
@@ -210,6 +210,12 @@ Route::middleware(['auth', 'verified', 'dynamic.role'])->group(function () {
         Route::post('/pengaturan', [PengaturanController::class, 'store'])->name('admin.pengaturan.store');
 
         Route::get('/audit-trails', [AuditTrailController::class, 'index'])->name('admin.audit.index');
+
+        // Notifikasi WhatsApp (status, riwayat, pesan uji). Hak akses lewat menu admin.whatsapp.index
+        Route::get('/notifikasi-whatsapp', [NotifikasiWhatsAppController::class, 'index'])->name('admin.whatsapp.index');
+        Route::post('/notifikasi-whatsapp/uji', [NotifikasiWhatsAppController::class, 'kirimUji'])
+            ->middleware('throttle:5,1')
+            ->name('admin.whatsapp.uji');
 
         Route::resource('aset', AsetController::class)->names([
             'index'   => 'admin.aset.index',
