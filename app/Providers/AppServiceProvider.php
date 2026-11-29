@@ -6,6 +6,7 @@ use App\Models\ItTicket;
 use App\Models\Karyawan;
 use App\Models\User;
 use App\Services\Kepegawaian\DataSensitifKaryawan;
+use App\Services\WhatsApp\Driver\FakeDriver;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\ServiceProvider;
@@ -17,7 +18,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // Satu instans agar test bisa membaca pesan yang "terkirim" lewat driver fake
+        $this->app->singleton(FakeDriver::class);
     }
 
     /**
