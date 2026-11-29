@@ -328,6 +328,11 @@ class KaryawanController extends Controller
 
             // FIX 2: Tambahkan validasi untuk form dinamis Keluarga
             'keluargas' => 'nullable|array',
+            // id baris lama wajib milik karyawan ini (tidak bisa mengubah keluarga karyawan lain)
+            'keluargas.*.id' => [
+                'nullable', 'integer', 'distinct',
+                Rule::exists('keluarga_karyawans', 'id')->where('karyawan_id', $karyawan->id),
+            ],
             'keluargas.*.jenis_relasi' => 'required|string',
             'keluargas.*.nama_anggota' => 'required|string|max:150',
             'keluargas.*.nik_keluarga' => 'nullable|string',
@@ -391,22 +396,9 @@ class KaryawanController extends Controller
                 'status_aktif' => $validated['status_aktif'],
             ]);
 
-            // FIX 3: UPDATE KELUARGA (Hapus data lama, simpan data baru dari form)
-            KeluargaKaryawan::where('karyawan_id', $karyawan->id)->delete();
-
-            if (! empty($request->keluargas)) {
-                foreach ($request->keluargas as $kel) {
-                    KeluargaKaryawan::create([
-                        'karyawan_id' => $karyawan->id,
-                        'jenis_relasi' => $kel['jenis_relasi'],
-                        'nama_anggota' => $kel['nama_anggota'],
-                        'nik_keluarga_encrypted' => ! empty($kel['nik_keluarga']) ? Crypt::encryptString($kel['nik_keluarga']) : null,
-                        'tgl_lahir' => ! empty($kel['tgl_lahir']) ? $kel['tgl_lahir'] : null,
-                        'jenis_kelamin' => $kel['jenis_kelamin'],
-                        'status_tanggungan_bpjs' => $kel['status_tanggungan_bpjs'] ?? false,
-                    ]);
-                }
-            }
+            // Keluarga: baris lama di-update di tempat (id & riwayat tetap), baris baru dibuat,
+            // baris yang dihilangkan dari form dihapus.
+            $this->sinkronKeluarga($karyawan, $validated['keluargas'] ?? []);
 
             DB::commit();
 
@@ -416,6 +408,61 @@ class KaryawanController extends Controller
             report($e);
 
             return back()->withErrors(['error' => self::PESAN_GAGAL_SIMPAN]);
+        }
+    }
+
+    /**
+     * Samakan data keluarga karyawan dengan isi form tanpa hapus-buat ulang.
+     * Semua query dibatasi ke keluarga milik $karyawan; NIK keluarga tetap terenkripsi
+     * dan hanya dienkripsi ulang bila nilainya berubah.
+     *
+     * @param  array<int, array{id?: int|null, jenis_relasi: string, nama_anggota: string, nik_keluarga?: string|null, tgl_lahir?: string|null, jenis_kelamin: string, status_tanggungan_bpjs?: bool}>  $barisForm
+     */
+    private function sinkronKeluarga(Karyawan $karyawan, array $barisForm): void
+    {
+        $idDipertahankan = collect($barisForm)->pluck('id')->filter()->map(fn ($id) => (int) $id)->all();
+
+        $karyawan->keluargas()->whereNotIn('id', $idDipertahankan)->delete();
+
+        foreach ($barisForm as $kel) {
+            $nik = $kel['nik_keluarga'] ?? null;
+            $data = [
+                'jenis_relasi' => $kel['jenis_relasi'],
+                'nama_anggota' => $kel['nama_anggota'],
+                'tgl_lahir' => ! empty($kel['tgl_lahir']) ? $kel['tgl_lahir'] : null,
+                'jenis_kelamin' => $kel['jenis_kelamin'],
+                'status_tanggungan_bpjs' => $kel['status_tanggungan_bpjs'] ?? false,
+            ];
+
+            $lama = ! empty($kel['id']) ? $karyawan->keluargas()->whereKey($kel['id'])->first() : null;
+
+            if ($lama === null) {
+                $karyawan->keluargas()->create($data + [
+                    'nik_keluarga_encrypted' => ! empty($nik) ? Crypt::encryptString($nik) : null,
+                ]);
+
+                continue;
+            }
+
+            if ($this->dekripsiAman($lama->nik_keluarga_encrypted) !== (string) ($nik ?? '')) {
+                $data['nik_keluarga_encrypted'] = ! empty($nik) ? Crypt::encryptString($nik) : null;
+            }
+
+            $lama->update($data);
+        }
+    }
+
+    /** Dekripsi nilai terenkripsi; kosong atau rusak dianggap string kosong. */
+    private function dekripsiAman(?string $terenkripsi): string
+    {
+        if (empty($terenkripsi)) {
+            return '';
+        }
+
+        try {
+            return Crypt::decryptString($terenkripsi);
+        } catch (\Exception $e) {
+            return '';
         }
     }
 

@@ -39,9 +39,14 @@ export default function Edit({
         no_bpjs_ketenagakerjaan: karyawan.no_bpjs_ketenagakerjaan || "",
         status_aktif: karyawan.status_aktif === 1 || karyawan.status_aktif === true,
 
-        // Normalisasi data boolean untuk tanggungan BPJS
+        // Hanya field form yang dikirim; id dipakai server untuk meng-update baris lama di tempat
         keluargas: (karyawan.keluargas || []).map((k) => ({
-            ...k,
+            id: k.id,
+            jenis_relasi: k.jenis_relasi || "",
+            nama_anggota: k.nama_anggota || "",
+            nik_keluarga: k.nik_keluarga || "",
+            tgl_lahir: k.tgl_lahir || "",
+            jenis_kelamin: k.jenis_kelamin || "",
             status_tanggungan_bpjs: k.status_tanggungan_bpjs === 1 || k.status_tanggungan_bpjs === true,
         })),
     });

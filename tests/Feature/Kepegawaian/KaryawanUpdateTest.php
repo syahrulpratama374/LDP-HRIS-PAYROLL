@@ -4,6 +4,7 @@ namespace Tests\Feature\Kepegawaian;
 
 use App\Models\Karyawan;
 use App\Models\User;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Testing\TestResponse;
@@ -167,5 +168,101 @@ class KaryawanUpdateTest extends KeuanganTestCase
         $this->assertTanpaSqlMentah();
         Exceptions::assertReported(RuntimeException::class);
         $this->assertFalse(User::where('username', 'LDP-26100')->exists());
+    }
+
+    // ===== #15 Sinkron data keluarga (update di tempat, bukan hapus-buat ulang) =====
+
+    /** Buat baris keluarga langsung di DB; kembalikan id. */
+    private function buatKeluarga(int $karyawanId, string $nama, array $o = []): int
+    {
+        return DB::table('keluarga_karyawans')->insertGetId(array_merge([
+            'karyawan_id' => $karyawanId, 'jenis_relasi' => 'Istri', 'nama_anggota' => $nama,
+            'nik_keluarga_encrypted' => null, 'tgl_lahir' => null, 'jenis_kelamin' => 'Perempuan',
+            'status_tanggungan_bpjs' => true,
+            'created_at' => '2025-01-01 08:00:00', 'updated_at' => '2025-01-01 08:00:00',
+        ], $o));
+    }
+
+    /** Baris keluarga seperti yang dikirim form Edit. */
+    private function barisForm(?int $id, string $nama, array $o = []): array
+    {
+        return array_merge([
+            'id' => $id, 'jenis_relasi' => 'Istri', 'nama_anggota' => $nama, 'nik_keluarga' => '',
+            'tgl_lahir' => '', 'jenis_kelamin' => 'Perempuan', 'status_tanggungan_bpjs' => true,
+        ], $o);
+    }
+
+    public function test_baris_keluarga_lama_diupdate_di_tempat_dengan_id_dan_created_at_tetap(): void
+    {
+        $id = $this->buatKeluarga($this->karyawanId, 'Siti');
+
+        $this->simpanEdit(['keluargas' => [$this->barisForm($id, 'Siti Aminah')]])->assertSessionHasNoErrors();
+
+        $baris = DB::table('keluarga_karyawans')->where('karyawan_id', $this->karyawanId)->get();
+        $this->assertCount(1, $baris);
+        $this->assertSame($id, (int) $baris[0]->id);
+        $this->assertSame('Siti Aminah', $baris[0]->nama_anggota);
+        $this->assertSame('2025-01-01 08:00:00', (string) $baris[0]->created_at);
+    }
+
+    public function test_baris_baru_ditambah_dan_baris_yang_dihilangkan_dihapus(): void
+    {
+        $tetap = $this->buatKeluarga($this->karyawanId, 'Siti');
+        $hilang = $this->buatKeluarga($this->karyawanId, 'Anak Lama', ['jenis_relasi' => 'Anak']);
+
+        $this->simpanEdit(['keluargas' => [
+            $this->barisForm($tetap, 'Siti'),
+            $this->barisForm(null, 'Anak Baru', ['jenis_relasi' => 'Anak', 'jenis_kelamin' => 'Laki-laki']),
+        ]])->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('keluarga_karyawans', ['id' => $tetap, 'nama_anggota' => 'Siti', 'updated_at' => '2025-01-01 08:00:00']);
+        $this->assertDatabaseMissing('keluarga_karyawans', ['id' => $hilang]);
+        $this->assertDatabaseHas('keluarga_karyawans', ['karyawan_id' => $this->karyawanId, 'nama_anggota' => 'Anak Baru']);
+        $this->assertSame(2, DB::table('keluarga_karyawans')->where('karyawan_id', $this->karyawanId)->count());
+    }
+
+    public function test_id_keluarga_milik_karyawan_lain_ditolak_dan_tidak_ada_yang_berubah(): void
+    {
+        $milikSendiri = $this->buatKeluarga($this->karyawanId, 'Siti');
+        [, $lain] = $this->buatUser(6);
+        $milikLain = $this->buatKeluarga($lain, 'Anak Orang Lain', ['jenis_relasi' => 'Anak']);
+
+        $this->simpanEdit([
+            'nama_lengkap' => 'Tidak Tersimpan',
+            'keluargas' => [$this->barisForm($milikSendiri, 'Siti'), $this->barisForm($milikLain, 'Disusupkan')],
+        ])->assertSessionHasErrors('keluargas.1.id');
+
+        $this->assertDatabaseHas('keluarga_karyawans', ['id' => $milikLain, 'karyawan_id' => $lain, 'nama_anggota' => 'Anak Orang Lain']);
+        $this->assertDatabaseMissing('keluarga_karyawans', ['nama_anggota' => 'Disusupkan']);
+        $this->assertSame(1, DB::table('keluarga_karyawans')->where('karyawan_id', $this->karyawanId)->count());
+        $this->assertNotSame('Tidak Tersimpan', Karyawan::find($this->karyawanId)->nama_lengkap);
+    }
+
+    public function test_nik_keluarga_tetap_terenkripsi_dan_tidak_dienkripsi_ulang_bila_tidak_berubah(): void
+    {
+        $cipher = Crypt::encryptString('3401010101010002');
+        $id = $this->buatKeluarga($this->karyawanId, 'Siti', ['nik_keluarga_encrypted' => $cipher]);
+
+        $this->simpanEdit(['keluargas' => [$this->barisForm($id, 'Siti', ['nik_keluarga' => '3401010101010002'])]])
+            ->assertSessionHasNoErrors();
+        $this->assertSame($cipher, DB::table('keluarga_karyawans')->where('id', $id)->value('nik_keluarga_encrypted'));
+
+        $this->simpanEdit(['keluargas' => [$this->barisForm($id, 'Siti', ['nik_keluarga' => '3401010101010003'])]])
+            ->assertSessionHasNoErrors();
+        $baru = DB::table('keluarga_karyawans')->where('id', $id)->value('nik_keluarga_encrypted');
+        $this->assertStringNotContainsString('3401010101010003', $baru);
+        $this->assertSame('3401010101010003', Crypt::decryptString($baru));
+    }
+
+    public function test_keluarga_kosong_menghapus_semua_baris_karyawan_itu_saja(): void
+    {
+        $this->buatKeluarga($this->karyawanId, 'Siti');
+        [, $lain] = $this->buatUser(6);
+        $milikLain = $this->buatKeluarga($lain, 'Anak Orang Lain');
+
+        $this->simpanEdit(['keluargas' => []])->assertSessionHasNoErrors();
+
+        $this->assertSame(0, DB::table('keluarga_karyawans')->where('karyawan_id', $this->karyawanId)->count());
+        $this->assertDatabaseHas('keluarga_karyawans', ['id' => $milikLain]);
     }
 }
