@@ -2,10 +2,10 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Menu;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
-use App\Models\Menu;
 
 class DynamicRolePermission
 {
@@ -14,7 +14,7 @@ class DynamicRolePermission
         $user = $request->user();
 
         // 1. Jika belum login, biarkan diselesaikan oleh middleware 'auth' bawaan
-        if (!$user) {
+        if (! $user) {
             return $next($request);
         }
 
@@ -27,7 +27,7 @@ class DynamicRolePermission
         $currentRoute = $request->route()->getName();
 
         // Jika route tidak memiliki nama (misal halaman statis biasa), lewati pengecekan
-        if (!$currentRoute) {
+        if (! $currentRoute) {
             return $next($request);
         }
 
@@ -40,7 +40,7 @@ class DynamicRolePermission
         $hasAccess = self::bolehAkses($user, $currentRoute);
 
         // 5. Jika tidak punya akses, kembalikan response 403 Forbidden
-        if (!$hasAccess) {
+        if (! $hasAccess) {
             abort(403, 'Anda tidak memiliki hak akses untuk membuka halaman ini.');
         }
 
@@ -67,12 +67,20 @@ class DynamicRolePermission
             return true;
         }
 
+        // Route yang terdaftar sebagai menu sendiri hanya untuk role pemilik menu itu.
+        // Tanpa ini, menu milik semua role bisa membuka menu terbatas lewat prefix yang sama
+        // (mis. menu Absensi 'absensi.create' -> prefix 'absensi.' -> Monitor Absensi 'absensi.index').
+        if (Menu::where('route_name', $routeName)->exists()) {
+            return false;
+        }
+
         // Fallback: prefix resource penuh = nama route menu tanpa segmen aksi terakhir
         // (mis. menu 'admin.payroll.index' -> 'admin.payroll.' mencakup admin.payroll.generate,
         // tetapi TIDAK mencakup admin.komponen.* atau admin.pinjaman.*).
+        // Hanya berlaku untuk route tanpa menu sendiri (aksi turunan).
         return $menuRoutes->contains(function ($menuRoute) use ($routeName) {
             $pos = strrpos($menuRoute, '.');
-            $prefix = $pos === false ? $menuRoute . '.' : substr($menuRoute, 0, $pos + 1);
+            $prefix = $pos === false ? $menuRoute.'.' : substr($menuRoute, 0, $pos + 1);
 
             return str_starts_with($routeName, $prefix);
         });
