@@ -3,29 +3,38 @@
 namespace Tests\Feature\Auth;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
 
+/**
+ * Pendaftaran mandiri dinonaktifkan: akun karyawan hanya dibuat HC lewat Tambah Karyawan.
+ */
 class RegistrationTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_registration_screen_can_be_rendered(): void
+    public function test_halaman_register_tidak_tersedia(): void
     {
-        $response = $this->get('/register');
-
-        $response->assertStatus(200);
+        $this->get('/register')->assertNotFound();
     }
 
-    public function test_new_users_can_register(): void
+    public function test_post_register_ditolak_dan_tidak_membuat_akun(): void
     {
         $response = $this->post('/register', [
-            'name' => 'Test User',
-            'email' => 'test@example.com',
+            'name' => 'Orang Luar',
+            'email' => 'orang.luar@ldp.co.id',
             'password' => 'password',
             'password_confirmation' => 'password',
         ]);
 
-        $this->assertAuthenticated();
-        $response->assertRedirect(route('dashboard', absolute: false));
+        // GET /register jatuh ke Route::fallback (hanya GET), sehingga POST mendapat 405.
+        $response->assertMethodNotAllowed();
+        $this->assertGuest();
+        $this->assertDatabaseCount('users', 0);
+    }
+
+    public function test_route_register_tidak_terdaftar(): void
+    {
+        $this->assertFalse(Route::has('register'));
     }
 }
