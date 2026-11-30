@@ -1,6 +1,6 @@
 import React, { useState, useRef } from 'react';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
-import { Head, useForm } from '@inertiajs/react';
+import { Head, useForm, usePage } from '@inertiajs/react';
 import UpdatePasswordForm from './Partials/UpdatePasswordForm';
 import InputLabel from '@/Components/InputLabel';
 import TextInput from '@/Components/TextInput';
@@ -65,7 +65,9 @@ function centerAspectCrop(mediaWidth, mediaHeight, aspect) {
     );
 }
 
-export default function Edit({ status, user, karyawan, data_sensitif: dataSensitif = null, keluargas = [] }) {
+export default function Edit({ user, karyawan, data_sensitif: dataSensitif = null, keluargas = [] }) {
+    const { flash } = usePage().props;
+
     // --- STATE FORM INFO KONTAK (TIER 1) ---
     const formInfo = useForm({
         no_telp: karyawan?.no_telp || '',
@@ -138,7 +140,17 @@ export default function Edit({ status, user, karyawan, data_sensitif: dataSensit
 
             <div className="py-12">
                 <div className="mx-auto max-w-7xl space-y-6 sm:px-6 lg:px-8">
-                    
+                    {flash?.success && (
+                        <div className="mx-4 sm:mx-0 p-4 bg-green-100 border border-green-400 text-green-700 rounded">
+                            {flash.success}
+                        </div>
+                    )}
+                    {flash?.error && (
+                        <div className="mx-4 sm:mx-0 p-4 bg-amber-50 border border-amber-300 text-amber-800 rounded">
+                            {flash.error}
+                        </div>
+                    )}
+
                     {/* BAGIAN 1: INFO KARYAWAN & FOTO PROFIL */}
                     <div className="bg-white p-4 shadow sm:rounded-lg sm:p-8 flex flex-col md:flex-row gap-8 items-start border-l-4 border-indigo-500">
                         <div className="flex flex-col items-center w-full md:w-1/4">
@@ -154,7 +166,8 @@ export default function Edit({ status, user, karyawan, data_sensitif: dataSensit
                                 </div>
                             )}
 
-                            {/* Tombol Pilih File Foto */}
+                            {/* Tombol Pilih File Foto (hanya untuk akun yang punya data karyawan) */}
+                            {karyawan && (<>
                             <input
                                 type="file"
                                 id="upload-foto-ess"
@@ -168,6 +181,7 @@ export default function Edit({ status, user, karyawan, data_sensitif: dataSensit
                             >
                                 {formFoto.processing ? "Menyimpan..." : "📷 Ubah Foto"}
                             </label>
+                            </>)}
                             <InputError message={formFoto.errors.foto_profil} className="mt-2 text-center" />
                         </div>
 
@@ -266,16 +280,27 @@ export default function Edit({ status, user, karyawan, data_sensitif: dataSensit
                                 </p>
                             </header>
 
+                            {!karyawan ? (
+                                <p className="mt-6 rounded-md border border-amber-300 bg-amber-50 p-4 text-sm text-amber-800">
+                                    Akun ini tidak terhubung dengan data karyawan, sehingga data kontak tidak dapat diubah di sini. Silakan hubungi HC.
+                                </p>
+                            ) : (
                             <form onSubmit={submitInfo} className="mt-6 space-y-6">
                                 <div>
                                     <InputLabel htmlFor="no_telp" value="Nomor Telepon / WhatsApp" />
                                     <TextInput
                                         id="no_telp"
-                                        type="text"
+                                        type="tel"
+                                        inputMode="tel"
+                                        autoComplete="tel"
+                                        placeholder="081234567890"
                                         className="mt-1 block w-full"
                                         value={formInfo.data.no_telp}
                                         onChange={(e) => formInfo.setData('no_telp', e.target.value)}
                                     />
+                                    <p className="mt-1 text-xs text-gray-500">
+                                        Nomor seluler Indonesia (08… atau +628…). Dipakai untuk notifikasi WhatsApp dan disimpan dalam format 628….
+                                    </p>
                                     <InputError className="mt-2" message={formInfo.errors.no_telp} />
                                 </div>
 
@@ -312,7 +337,9 @@ export default function Edit({ status, user, karyawan, data_sensitif: dataSensit
                                             <InputLabel htmlFor="no_telp_darurat" value="No. Telepon Darurat" />
                                             <TextInput
                                                 id="no_telp_darurat"
-                                                type="text"
+                                                type="tel"
+                                                inputMode="tel"
+                                                placeholder="081234567890"
                                                 className="mt-1 block w-full"
                                                 value={formInfo.data.no_telp_darurat}
                                                 onChange={(e) => formInfo.setData('no_telp_darurat', e.target.value)}
@@ -326,11 +353,12 @@ export default function Edit({ status, user, karyawan, data_sensitif: dataSensit
                                 <div className="flex items-center gap-4">
                                     <PrimaryButton disabled={formInfo.processing}>Simpan Data Kontak</PrimaryButton>
 
-                                    {status === 'success' && (
-                                        <p className="text-sm text-green-600 font-bold">Data berhasil disimpan.</p>
+                                    {formInfo.recentlySuccessful && flash?.success && (
+                                        <p className="text-sm text-green-600 font-bold">{flash.success}</p>
                                     )}
                                 </div>
                             </form>
+                            )}
                         </section>
                     </div>
 
