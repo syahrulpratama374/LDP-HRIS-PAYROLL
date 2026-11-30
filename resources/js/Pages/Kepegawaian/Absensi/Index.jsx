@@ -9,7 +9,11 @@ export default function Index({
     stats = {},
     filters = {},
     departemens = [],
+    cakupanTerbatas = false,
 }) {
+    // Supervisor dengan bawahan di satu departemen saja: tampilkan teks, bukan dropdown
+    const departemenTunggal =
+        cakupanTerbatas && departemens.length === 1 ? departemens[0] : null;
     const [tanggal, setTanggal] = useState(
         filters.tanggal || new Date().toISOString().split("T")[0],
     );
@@ -149,20 +153,29 @@ export default function Index({
                                 <label className="block text-xs font-bold text-slate-600 mb-1">
                                     DEPARTEMEN
                                 </label>
-                                <select
-                                    value={departemenId}
-                                    onChange={(e) =>
-                                        setDepartemenId(e.target.value)
-                                    }
-                                    className="w-full border-slate-300 rounded-lg text-sm focus:ring-indigo-500 focus:border-indigo-500"
-                                >
-                                    <option value="">Semua Departemen</option>
-                                    {departemens.map((d) => (
-                                        <option key={d.id} value={d.id}>
-                                            {d.nama_departemen}
+                                {departemenTunggal ? (
+                                    <p className="flex min-h-[38px] items-center rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-700">
+                                        Departemen:{" "}
+                                        {departemenTunggal.nama_departemen}
+                                    </p>
+                                ) : (
+                                    <select
+                                        value={departemenId}
+                                        onChange={(e) =>
+                                            setDepartemenId(e.target.value)
+                                        }
+                                        className="w-full border-slate-300 rounded-lg text-sm focus:ring-indigo-500 focus:border-indigo-500"
+                                    >
+                                        <option value="">
+                                            Semua Departemen
                                         </option>
-                                    ))}
-                                </select>
+                                        {departemens.map((d) => (
+                                            <option key={d.id} value={d.id}>
+                                                {d.nama_departemen}
+                                            </option>
+                                        ))}
+                                    </select>
+                                )}
                             </div>
 
                             <div>

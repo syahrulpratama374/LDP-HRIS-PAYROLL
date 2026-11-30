@@ -160,6 +160,55 @@ class MonitorAbsensiCakupanTest extends KeuanganTestCase
         $this->assertSame([], $this->idTampil($spvTanpaKaryawan));
     }
 
+    /** @return array{array<int, string>, bool} [nama departemen di dropdown, cakupanTerbatas] */
+    private function opsiDepartemen(User $user, array $query = []): array
+    {
+        $hasil = [];
+        $this->actingAs($user)->get(route('absensi.index', $query))
+            ->assertOk()
+            ->assertInertia(function (Assert $page) use (&$hasil) {
+                $props = $page->toArray()['props'];
+                $hasil = [array_column($props['departemens'], 'nama_departemen'), $props['cakupanTerbatas']];
+            });
+
+        return $hasil;
+    }
+
+    public function test_dropdown_supervisor_hanya_departemen_bawahannya(): void
+    {
+        $this->assertSame([['OPM'], true], $this->opsiDepartemen($this->spvNoc));
+    }
+
+    public function test_dropdown_manager_hanya_departemen_bawahannya(): void
+    {
+        $this->assertSame([['OPM'], true], $this->opsiDepartemen($this->manager));
+    }
+
+    public function test_dropdown_supervisor_dengan_delegasi_lintas_departemen_berisi_keduanya(): void
+    {
+        $hariIni = now('Asia/Jakarta')->toDateString();
+        $this->delegasi($this->spvAccountingId, $this->spvNocId, $hariIni, $hariIni);
+
+        $this->assertSame([['FIN', 'OPM'], true], $this->opsiDepartemen($this->spvNoc));
+    }
+
+    public function test_dropdown_hc_berisi_semua_departemen(): void
+    {
+        $hc = User::factory()->create(['role_id' => 3]);
+
+        $this->assertSame([['FIN', 'OPM'], false], $this->opsiDepartemen($hc));
+    }
+
+    public function test_filter_departemen_di_luar_cakupan_diabaikan(): void
+    {
+        $this->actingAs($this->spvNoc)->get(route('absensi.index', ['departemen_id' => self::DEPT_FIN]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('filters.departemen_id', '')
+                ->has('absensiList', 1)
+                ->where('absensiList.0.id', $this->stafNocId));
+    }
+
     public function test_rantai_atasan_yang_melingkar_tidak_membuat_perulangan_tanpa_akhir(): void
     {
         // Data rusak: Manager OPM tercatat sebagai bawahan Staf NOC

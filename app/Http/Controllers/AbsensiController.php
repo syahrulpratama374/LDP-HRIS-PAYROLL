@@ -38,10 +38,24 @@ class AbsensiController extends Controller
         ])->where('status_aktif', true);
 
         // Supervisor/Manager (role 5) hanya melihat bawahannya (langsung & tidak langsung) + bawahan
-        // pemberi delegasi wewenang yang aktif hari ini. Role 1, 2, 3 melihat semua karyawan.
-        if ($request->user()->role_id == 5) {
+        // pemberi delegasi wewenang yang aktif hari ini. Role 1, 2, 3 melihat semua karyawan & departemen.
+        $cakupanTerbatas = $request->user()->role_id == 5;
+        $departemens = Departemen::orderBy('nama_departemen');
+
+        if ($cakupanTerbatas) {
             $atasan = $request->user()->karyawan;
-            $query->whereIn('id', $atasan ? app(BawahanKaryawan::class)->cakupanAtasan($atasan) : []);
+            $cakupanIds = $atasan ? app(BawahanKaryawan::class)->cakupanAtasan($atasan) : [];
+            $query->whereIn('id', $cakupanIds);
+
+            // Dropdown hanya departemen yang berisi bawahan aktif dalam cakupan
+            $departemens->whereIn('id', Karyawan::whereIn('id', $cakupanIds)->where('status_aktif', true)->select('departemen_id'));
+        }
+
+        $departemens = $departemens->get(['id', 'nama_departemen']);
+
+        // Departemen di luar cakupan (mis. dimanipulasi lewat URL) diabaikan; data tetap sebatas cakupan
+        if ($cakupanTerbatas && $departemenId && ! $departemens->contains('id', (int) $departemenId)) {
+            $departemenId = null;
         }
 
         if ($departemenId) {
@@ -160,7 +174,8 @@ class AbsensiController extends Controller
                 'departemen_id' => $departemenId ?? '',
                 'search' => $search ?? '',
             ],
-            'departemens' => Departemen::orderBy('nama_departemen')->get(['id', 'nama_departemen']),
+            'departemens' => $departemens,
+            'cakupanTerbatas' => $cakupanTerbatas,
         ]);
     }
 
