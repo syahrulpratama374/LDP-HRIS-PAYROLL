@@ -57,7 +57,14 @@ class DynamicRolePermission
             return true;
         }
 
+        // Hanya menu aktif (selaras dengan sidebar HandleInertiaRequests): menu nonaktif, atau submenu
+        // di bawah grup nonaktif, tidak memberi akses walau barisnya masih ada di role_has_menus.
         $menuRoutes = Menu::whereNotNull('route_name')
+            ->where('is_active', true)
+            ->where(function ($query) {
+                $query->whereNull('parent_id')
+                    ->orWhereHas('parent', fn ($induk) => $induk->where('is_active', true));
+            })
             ->whereHas('roles', function ($query) use ($user) {
                 $query->where('roles.id', $user->role_id);
             })
