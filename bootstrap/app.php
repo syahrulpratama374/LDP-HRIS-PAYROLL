@@ -21,7 +21,6 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
 
         $middleware->alias([
-            'role' => \App\Http\Middleware\CheckRole::class,
             'dynamic.role' => DynamicRolePermission::class, // <-- 2. Tambahkan Alias Ini
         ]);
 
