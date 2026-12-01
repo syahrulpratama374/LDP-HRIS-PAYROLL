@@ -7,6 +7,7 @@ use App\Models\Karyawan;
 use App\Models\KeluargaKaryawan;
 use App\Models\User;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Str;
 
 /**
  * Satu sumber aturan tampilan data sensitif karyawan (No. KTP, NPWP, rekening, BPJS, NIK keluarga).
@@ -38,6 +39,9 @@ class DataSensitifKaryawan
     ];
 
     public const JENIS_NIK_KELUARGA = 'nik_keluarga';
+
+    /** Panjang kolom `audit_trails.aksi`. */
+    public const PANJANG_MAKS_AKSI = 50;
 
     /**
      * Satu-satunya aturan siapa yang boleh melihat data sensitif $pemilik (dipakai Gate `lihat-data-sensitif`):
@@ -77,12 +81,10 @@ class DataSensitifKaryawan
     /** Catat ke Audit Trail bahwa $user membuka nomor lengkap (nomornya sendiri tidak dicatat). */
     public static function catatAkses(User $user, Karyawan $pemilik, string $jenis, ?KeluargaKaryawan $keluarga = null, ?string $ip = null): void
     {
-        $milik = $keluarga ? "{$keluarga->nama_anggota} (keluarga {$pemilik->nama_lengkap})" : $pemilik->nama_lengkap;
-
         AuditTrail::create([
             'user_id' => $user->id,
             'modul' => 'Data Sensitif',
-            'aksi' => 'Melihat '.self::label($jenis)." milik {$milik} ({$pemilik->nik_internal})",
+            'aksi' => self::teksAksi($pemilik, $jenis, $keluarga),
             'data_lama' => null,
             'data_baru' => json_encode([
                 'karyawan_id' => $pemilik->id,
@@ -93,6 +95,27 @@ class DataSensitifKaryawan
             ]),
             'waktu' => now(),
         ]);
+    }
+
+    /**
+     * Teks kolom `audit_trails.aksi` (varchar 50; MySQL strict menolak teks lebih panjang).
+     * Dipendekkan bertahap hanya bila perlu; pemilik tetap terlacak lewat karyawan_id,
+     * nik_internal, dan keluarga_id di `data_baru`.
+     */
+    public static function teksAksi(Karyawan $pemilik, string $jenis, ?KeluargaKaryawan $keluarga = null): string
+    {
+        $awal = 'Melihat '.self::label($jenis).' milik ';
+        $nama = $keluarga ? $keluarga->nama_anggota : $pemilik->nama_lengkap;
+        $milikLengkap = $keluarga ? "{$keluarga->nama_anggota} (keluarga {$pemilik->nama_lengkap})" : $pemilik->nama_lengkap;
+        $nik = " ({$pemilik->nik_internal})";
+
+        foreach ([$awal.$milikLengkap.$nik, $awal.$nama.$nik, $awal.$nama] as $calon) {
+            if (mb_strlen($calon) <= self::PANJANG_MAKS_AKSI) {
+                return $calon;
+            }
+        }
+
+        return Str::limit($awal.$nama, self::PANJANG_MAKS_AKSI - 1, '…');
     }
 
     /**
