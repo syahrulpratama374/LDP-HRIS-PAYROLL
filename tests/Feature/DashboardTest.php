@@ -136,4 +136,51 @@ class DashboardTest extends KeuanganTestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page->component('Dashboard/Karyawan'));
     }
+
+    public static function roleSaldoCuti(): array
+    {
+        return ['Supervisor' => [5, 'Dashboard/Supervisor'], 'Karyawan' => [6, 'Dashboard/Karyawan']];
+    }
+
+    #[DataProvider('roleSaldoCuti')]
+    public function test_membuka_dashboard_tanpa_saldo_cuti_tidak_membuat_baris_dan_menampilkan_default(int $roleId, string $komponen): void
+    {
+        [$user] = $this->buatUser($roleId, 1);
+
+        $this->actingAs($user)->get('/dashboard')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component($komponen)
+                ->where('hakCutiTahunan', 12)
+                ->where('cutiTerpakai', 0)
+                ->where('sisaCuti', 12)
+            );
+
+        $this->assertDatabaseCount('saldo_cutis', 0);
+    }
+
+    #[DataProvider('roleSaldoCuti')]
+    public function test_dashboard_menampilkan_saldo_tersimpan_tanpa_mengubahnya(int $roleId, string $komponen): void
+    {
+        [$user, $karyawanId] = $this->buatUser($roleId, 1);
+        $tahun = (int) date('Y');
+        DB::table('saldo_cutis')->insert([
+            'karyawan_id' => $karyawanId, 'tahun_periode' => $tahun,
+            'hak_cuti_tahunan' => 14, 'cuti_terpakai' => 5,
+            'created_at' => now()->subDay(), 'updated_at' => now()->subDay(),
+        ]);
+        $sebelum = (array) DB::table('saldo_cutis')->first();
+
+        $this->actingAs($user)->get('/dashboard')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component($komponen)
+                ->where('hakCutiTahunan', 14)
+                ->where('cutiTerpakai', 5)
+                ->where('sisaCuti', 9)
+            );
+
+        $this->assertDatabaseCount('saldo_cutis', 1);
+        $this->assertSame($sebelum, (array) DB::table('saldo_cutis')->first());
+    }
 }

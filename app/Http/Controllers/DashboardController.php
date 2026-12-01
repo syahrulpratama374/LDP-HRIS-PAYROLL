@@ -2,22 +2,26 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
-use Inertia\Inertia;
+use App\Http\Middleware\DynamicRolePermission;
 use App\Models\Absensi;
-use App\Models\Karyawan;
-use App\Models\PengajuanCuti;
-use App\Models\PengajuanLembur;
-use App\Models\SaldoCuti;
-use App\Models\MasterJenisCuti;
-use App\Models\PinjamanKaryawan;
-use App\Models\Payroll;
+use App\Models\DelegasiWewenang;
 use App\Models\Departemen;
 use App\Models\DetailPayroll;
-use App\Http\Middleware\DynamicRolePermission;
+use App\Models\Karyawan;
+use App\Models\MasterJenisCuti;
+use App\Models\Payroll;
+use App\Models\PengajuanCuti;
+use App\Models\PengajuanLembur;
+use App\Models\PinjamanKaryawan;
+use App\Models\SaldoCuti;
+use App\Models\Spj;
+use App\Services\Spj\OtorisasiApprovalSpj;
+use App\Services\Spj\RekapSelisihSpjService;
 use Carbon\Carbon;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
+use Inertia\Inertia;
 
 class DashboardController extends Controller
 {
@@ -40,28 +44,16 @@ class DashboardController extends Controller
             $masterCutiTahunan = MasterJenisCuti::where('potong_cuti_tahunan', true)->first();
             $kuotaDefault = $masterCutiTahunan ? (int) $masterCutiTahunan->kuota_default : 12;
 
-            // Buat otomatis jika belum ada untuk tahun berjalan
-            $saldoCuti = SaldoCuti::firstOrCreate(
-                [
-                    'karyawan_id'   => $karyawan->id,
-                    'tahun_periode' => $tahunIni,
-                ],
-                [
-                    'hak_cuti_tahunan' => $kuotaDefault,
-                    'cuti_terpakai'    => 0,
-                ]
-            );
+            // Hanya membaca: membuka Dashboard (GET) tidak boleh membuat/mengubah saldo_cutis.
+            // Baris saldo dibuat oleh proses yang memang mengubah data (persetujuan cuti, cuti bersama).
+            // Bila belum ada, tampilkan nilai default tanpa menyimpannya.
+            $saldoCuti = SaldoCuti::where('karyawan_id', $karyawan->id)
+                ->where('tahun_periode', $tahunIni)
+                ->first();
 
-            // Sinkronisasi otomatis jika kuota_default di MasterJenisCuti diubah HR di tengah tahun
-            if ((int) $saldoCuti->hak_cuti_tahunan !== $kuotaDefault) {
-                $saldoCuti->update([
-                    'hak_cuti_tahunan' => $kuotaDefault,
-                ]);
-            }
-
-            $hakCutiTahunan = (int) $saldoCuti->hak_cuti_tahunan;
-            $cutiTerpakai   = (int) $saldoCuti->cuti_terpakai;
-            $sisaCuti       = max(0, $hakCutiTahunan - $cutiTerpakai);
+            $hakCutiTahunan = $saldoCuti ? (int) $saldoCuti->hak_cuti_tahunan : $kuotaDefault;
+            $cutiTerpakai = $saldoCuti ? (int) $saldoCuti->cuti_terpakai : 0;
+            $sisaCuti = max(0, $hakCutiTahunan - $cutiTerpakai);
 
             $pinjamanAktif = PinjamanKaryawan::where('karyawan_id', $karyawan->id)
                 ->where('status', '!=', 'Lunas')
@@ -85,7 +77,7 @@ class DashboardController extends Controller
 
                 // Variabel Absensi Pribadi & Pengumuman
                 $deptId = $karyawan ? $karyawan->departemen_id : null;
-                $pengumumanAktif = \App\Http\Controllers\PengumumanController::getPengumumanAktif($deptId);
+                $pengumumanAktif = PengumumanController::getPengumumanAktif($deptId);
 
                 $absensiHariIni = null;
                 $statistikBulanIni = ['hadir' => 0, 'terlambat' => 0, 'izin' => 0, 'alpha' => 0];
@@ -98,14 +90,14 @@ class DashboardController extends Controller
                     $waktuHariIni = Carbon::now('Asia/Jakarta')->startOfDay();
 
                     $bawahanIds = Karyawan::where('atasan_id', $karyawanId)->pluck('id')->toArray();
-                    $pemberiDelegasiIds = \App\Models\DelegasiWewenang::where('penerima_id', $karyawanId)
+                    $pemberiDelegasiIds = DelegasiWewenang::where('penerima_id', $karyawanId)
                         ->where('status', 'Aktif')
                         ->whereDate('tgl_mulai', '<=', $hariIni)
                         ->whereDate('tgl_selesai', '>=', $hariIni)
                         ->pluck('pemberi_id')
                         ->toArray();
 
-                    if (!empty($pemberiDelegasiIds)) {
+                    if (! empty($pemberiDelegasiIds)) {
                         $bawahanTitipanIds = Karyawan::whereIn('atasan_id', $pemberiDelegasiIds)->pluck('id')->toArray();
                         $bawahanIds = array_unique(array_merge($bawahanIds, $bawahanTitipanIds));
                     }
@@ -113,8 +105,8 @@ class DashboardController extends Controller
                     $pendingCuti = PengajuanCuti::with('karyawan')->whereIn('karyawan_id', $bawahanIds)->where('status_approval', 'Pending')->get();
                     $pendingLembur = PengajuanLembur::with('karyawan')->whereIn('karyawan_id', $bawahanIds)->where('status_approval', 'Pending')->get();
                     // SPJ baru yang menunggu tindakan supervisor ini (mis. lewat Delegasi Wewenang); SPJ lama dipensiunkan
-                    $idsSpjMenunggu = app(\App\Services\Spj\OtorisasiApprovalSpj::class)->idsMenungguUser($user);
-                    $pendingSpj = \App\Models\Spj::with('pembuat:id,name')->whereIn('id', $idsSpjMenunggu)->latest('id')->get()
+                    $idsSpjMenunggu = app(OtorisasiApprovalSpj::class)->idsMenungguUser($user);
+                    $pendingSpj = Spj::with('pembuat:id,name')->whereIn('id', $idsSpjMenunggu)->latest('id')->get()
                         ->map(fn ($s) => [
                             'id' => $s->id,
                             'pengaju' => $s->pembuat?->name,
@@ -133,10 +125,10 @@ class DashboardController extends Controller
                         ->get(['tanggal', 'status', 'waktu_masuk', 'waktu_keluar']);
 
                     $statistikBulanIni = [
-                        'hadir'     => $absensiBulanIni->whereIn('status', ['Hadir', 'Dinas Luar'])->count(),
+                        'hadir' => $absensiBulanIni->whereIn('status', ['Hadir', 'Dinas Luar'])->count(),
                         'terlambat' => $absensiBulanIni->where('status', 'Terlambat')->count(),
-                        'izin'      => $absensiBulanIni->where('status', 'Izin')->count(),
-                        'alpha'     => $absensiBulanIni->where('status', 'Alpha')->count(),
+                        'izin' => $absensiBulanIni->where('status', 'Izin')->count(),
+                        'alpha' => $absensiBulanIni->where('status', 'Alpha')->count(),
                     ];
 
                     $awal7Hari = $waktuHariIni->copy()->subDays(6);
@@ -147,30 +139,30 @@ class DashboardController extends Controller
                 }
 
                 return Inertia::render('Dashboard/Supervisor', [
-                    'pendingCuti'       => $pendingCuti,
-                    'pendingLembur'     => $pendingLembur,
-                    'pendingSpj'        => $pendingSpj,
-                    'sisaCuti'          => $sisaCuti,
-                    'hakCutiTahunan'    => $hakCutiTahunan,
-                    'cutiTerpakai'      => $cutiTerpakai,
-                    'sisaKasbon'        => $sisaKasbon,
-                    'pengumuman'        => $pengumumanAktif,
-                    'absensiHariIni'    => $absensiHariIni,
+                    'pendingCuti' => $pendingCuti,
+                    'pendingLembur' => $pendingLembur,
+                    'pendingSpj' => $pendingSpj,
+                    'sisaCuti' => $sisaCuti,
+                    'hakCutiTahunan' => $hakCutiTahunan,
+                    'cutiTerpakai' => $cutiTerpakai,
+                    'sisaKasbon' => $sisaKasbon,
+                    'pengumuman' => $pengumumanAktif,
+                    'absensiHariIni' => $absensiHariIni,
                     'statistikBulanIni' => $statistikBulanIni,
-                    'absensiMingguIni'  => $absensiMingguIni,
+                    'absensiMingguIni' => $absensiMingguIni,
                 ]);
 
             case 6: // Karyawan
             default:
                 $deptId = $karyawan ? $karyawan->departemen_id : null;
-                $pengumumanAktif = \App\Http\Controllers\PengumumanController::getPengumumanAktif($deptId);
+                $pengumumanAktif = PengumumanController::getPengumumanAktif($deptId);
 
                 $absensiHariIni = null;
                 $statistikBulanIni = [
-                    'hadir'     => 0,
+                    'hadir' => 0,
                     'terlambat' => 0,
-                    'izin'      => 0,
-                    'alpha'     => 0,
+                    'izin' => 0,
+                    'alpha' => 0,
                 ];
                 $absensiMingguIni = [];
 
@@ -189,21 +181,21 @@ class DashboardController extends Controller
                     $absensiBulanIni = Absensi::where('karyawan_id', $karyawan->id)
                         ->whereBetween('tanggal', [
                             $awalBulan->toDateString(),
-                            $akhirBulan->toDateString()
+                            $akhirBulan->toDateString(),
                         ])
                         ->get([
                             'tanggal',
                             'status',
                             'waktu_masuk',
-                            'waktu_keluar'
+                            'waktu_keluar',
                         ]);
 
                     // STATISTIK BULAN INI
                     $statistikBulanIni = [
-                        'hadir'     => $absensiBulanIni->whereIn('status', ['Hadir', 'Dinas Luar'])->count(),
+                        'hadir' => $absensiBulanIni->whereIn('status', ['Hadir', 'Dinas Luar'])->count(),
                         'terlambat' => $absensiBulanIni->where('status', 'Terlambat')->count(),
-                        'izin'      => $absensiBulanIni->where('status', 'Izin')->count(),
-                        'alpha'     => $absensiBulanIni->where('status', 'Alpha')->count(),
+                        'izin' => $absensiBulanIni->where('status', 'Izin')->count(),
+                        'alpha' => $absensiBulanIni->where('status', 'Alpha')->count(),
                     ];
 
                     // ABSENSI 7 HARI TERAKHIR
@@ -212,26 +204,26 @@ class DashboardController extends Controller
                     $absensiMingguIni = Absensi::where('karyawan_id', $karyawan->id)
                         ->whereBetween('tanggal', [
                             $awal7Hari->toDateString(),
-                            $hariIni->toDateString()
+                            $hariIni->toDateString(),
                         ])
                         ->orderBy('tanggal')
                         ->get([
                             'tanggal',
                             'status',
                             'waktu_masuk',
-                            'waktu_keluar'
+                            'waktu_keluar',
                         ]);
                 }
 
                 return Inertia::render('Dashboard/Karyawan', [
-                    'sisaCuti'          => $sisaCuti,
-                    'hakCutiTahunan'    => $hakCutiTahunan,
-                    'cutiTerpakai'      => $cutiTerpakai,
-                    'sisaKasbon'        => $sisaKasbon,
-                    'pengumuman'        => $pengumumanAktif,
-                    'absensiHariIni'    => $absensiHariIni,
+                    'sisaCuti' => $sisaCuti,
+                    'hakCutiTahunan' => $hakCutiTahunan,
+                    'cutiTerpakai' => $cutiTerpakai,
+                    'sisaKasbon' => $sisaKasbon,
+                    'pengumuman' => $pengumumanAktif,
+                    'absensiHariIni' => $absensiHariIni,
                     'statistikBulanIni' => $statistikBulanIni,
-                    'absensiMingguIni'  => $absensiMingguIni,
+                    'absensiMingguIni' => $absensiMingguIni,
                 ]);
         }
     }
@@ -280,7 +272,7 @@ class DashboardController extends Controller
         // --- E. PAYROLL: periode berjalan, jika belum di-generate pakai periode terakhir ---
         $periode = ['bulan' => $bulanIni, 'tahun' => $tahunIni];
         $adaBulanIni = Payroll::where('periode_bulan', $bulanIni)->where('periode_tahun', $tahunIni)->exists();
-        if (!$adaBulanIni) {
+        if (! $adaBulanIni) {
             $terakhir = Payroll::orderByDesc('periode_tahun')->orderByDesc('periode_bulan')->first(['periode_bulan', 'periode_tahun']);
             if ($terakhir) {
                 $periode = ['bulan' => (int) $terakhir->periode_bulan, 'tahun' => (int) $terakhir->periode_tahun];
@@ -325,10 +317,10 @@ class DashboardController extends Controller
             ->pluck('jml', 'karyawans.departemen_id');
 
         $sebaranDepartemen = $departemens->map(fn ($d) => [
-            'kode'     => $d->kode_departemen,
-            'nama'     => $d->nama_departemen,
+            'kode' => $d->kode_departemen,
+            'nama' => $d->nama_departemen,
             'karyawan' => (int) ($karyawanPerDept[$d->id] ?? 0),
-            'hadir'    => (int) ($hadirPerDept[$d->id] ?? 0),
+            'hadir' => (int) ($hadirPerDept[$d->id] ?? 0),
         ])->sortByDesc('karyawan')->values();
 
         // --- G. MENUNGGU PERSETUJUAN (Cuti, Lembur, Kasbon) ---
@@ -339,14 +331,14 @@ class DashboardController extends Controller
         $urlKasbon = $tautan('admin.pinjaman.index');
 
         $baris = fn ($item, string $jenis, string $detail, string $status, ?string $url) => [
-            'id'         => $jenis . '-' . $item->id,
-            'nama'       => $item->karyawan->nama_lengkap ?? '-',
+            'id' => $jenis.'-'.$item->id,
+            'nama' => $item->karyawan->nama_lengkap ?? '-',
             'departemen' => $item->karyawan->departemen->kode_departemen ?? '-',
-            'jenis'      => $jenis,
-            'detail'     => $detail,
-            'status'     => $status,
-            'diajukan'   => optional($item->created_at)->toIso8601String(),
-            'url'        => $url,
+            'jenis' => $jenis,
+            'detail' => $detail,
+            'status' => $status,
+            'diajukan' => optional($item->created_at)->toIso8601String(),
+            'url' => $url,
         ];
 
         $qCuti = PengajuanCuti::whereIn('status_approval', $statusMenunggu);
@@ -357,17 +349,17 @@ class DashboardController extends Controller
 
         $pending = collect()
             ->concat((clone $qCuti)->with($denganKaryawan)->latest()->limit(8)->get()
-                ->map(fn ($c) => $baris($c, 'Cuti', $tglId($c->tanggal_mulai) . ' – ' . $tglId($c->tanggal_selesai), $c->status_approval, $urlCuti)))
+                ->map(fn ($c) => $baris($c, 'Cuti', $tglId($c->tanggal_mulai).' – '.$tglId($c->tanggal_selesai), $c->status_approval, $urlCuti)))
             ->concat((clone $qLembur)->with($denganKaryawan)->latest()->limit(8)->get()
-                ->map(fn ($l) => $baris($l, 'Lembur', $tglId($l->tanggal) . ', ' . substr((string) $l->jam_mulai, 0, 5) . '–' . substr((string) $l->jam_selesai, 0, 5), $l->status_approval, $urlLembur)))
+                ->map(fn ($l) => $baris($l, 'Lembur', $tglId($l->tanggal).', '.substr((string) $l->jam_mulai, 0, 5).'–'.substr((string) $l->jam_selesai, 0, 5), $l->status_approval, $urlLembur)))
             ->concat((clone $qKasbon)->with($denganKaryawan)->latest()->limit(8)->get()
-                ->map(fn ($p) => $baris($p, 'Kasbon', 'Rp ' . number_format((float) $p->total_pinjaman, 0, ',', '.'), $p->status, $urlKasbon)))
+                ->map(fn ($p) => $baris($p, 'Kasbon', 'Rp '.number_format((float) $p->total_pinjaman, 0, ',', '.'), $p->status, $urlKasbon)))
             ->sortByDesc('diajukan')
             ->take(8)
             ->values();
 
         $jumlahPending = [
-            'cuti'   => (clone $qCuti)->count(),
+            'cuti' => (clone $qCuti)->count(),
             'lembur' => (clone $qLembur)->count(),
             'kasbon' => (clone $qKasbon)->count(),
         ];
@@ -382,18 +374,18 @@ class DashboardController extends Controller
             4 => ['admin.payroll.index', 'admin.pinjaman.index', 'spj.menunggu', 'admin.komponen.index', 'absensi.index', 'pengumuman.index'],
         ];
         $labelPintasan = [
-            'karyawan.index'           => 'Data Karyawan',
-            'admin.role.index'         => 'Role & Menu',
-            'admin.payroll.index'      => 'Payroll',
-            'pengumuman.index'         => 'Pengumuman',
-            'admin.audit.index'        => 'Audit Trail',
-            'absensi.index'            => 'Rekap Absensi',
-            'admin.pinjaman.index'     => 'Kasbon',
-            'spj.menunggu'             => 'Approval SPJ',
-            'admin.cuti.index'         => 'Approval Cuti',
-            'admin.lembur.index'       => 'Approval Lembur',
-            'jadwal-shift.index'       => 'Jadwal Shift',
-            'admin.komponen.index'     => 'Komponen Gaji',
+            'karyawan.index' => 'Data Karyawan',
+            'admin.role.index' => 'Role & Menu',
+            'admin.payroll.index' => 'Payroll',
+            'pengumuman.index' => 'Pengumuman',
+            'admin.audit.index' => 'Audit Trail',
+            'absensi.index' => 'Rekap Absensi',
+            'admin.pinjaman.index' => 'Kasbon',
+            'spj.menunggu' => 'Approval SPJ',
+            'admin.cuti.index' => 'Approval Cuti',
+            'admin.lembur.index' => 'Approval Lembur',
+            'jadwal-shift.index' => 'Jadwal Shift',
+            'admin.komponen.index' => 'Komponen Gaji',
         ];
         $pintasan = collect($kandidatPintasan[$user->role_id] ?? [])
             ->filter(fn ($r) => Route::has($r) && $boleh($r))
@@ -403,8 +395,8 @@ class DashboardController extends Controller
 
         // Tombol aksi cepat di banner sesuai role
         $aksiUtama = match ($user->role_id) {
-            4       => ['label' => 'Generate Payroll', 'route' => 'admin.payroll.index'],
-            3       => ['label' => 'Jadwal Shift OPM', 'route' => 'jadwal-shift.index'],
+            4 => ['label' => 'Generate Payroll', 'route' => 'admin.payroll.index'],
+            3 => ['label' => 'Jadwal Shift OPM', 'route' => 'jadwal-shift.index'],
             default => ['label' => 'Kelola Karyawan', 'route' => 'karyawan.index'],
         };
         $aksiUtama = $boleh($aksiUtama['route'])
@@ -414,15 +406,15 @@ class DashboardController extends Controller
         return [
             'kpi' => [
                 'karyawan' => [
-                    'total'      => $totalKaryawan,
+                    'total' => $totalKaryawan,
                     'departemen' => $departemens->count(),
                 ],
                 'kehadiran' => [
-                    'hadir'      => $hadir,
-                    'terlambat'  => $terlambat,
-                    'dinasLuar'  => $dinasLuar,
-                    'total'      => $totalMasuk,
-                    'persen'     => $totalKaryawan > 0 ? round($totalMasuk / $totalKaryawan * 100, 1) : 0,
+                    'hadir' => $hadir,
+                    'terlambat' => $terlambat,
+                    'dinasLuar' => $dinasLuar,
+                    'total' => $totalMasuk,
+                    'persen' => $totalKaryawan > 0 ? round($totalMasuk / $totalKaryawan * 100, 1) : 0,
                 ],
                 'cuti' => [
                     'cuti' => $cutiAktif,
@@ -430,27 +422,27 @@ class DashboardController extends Controller
                 ],
                 'kasbon' => [
                     'jumlah' => (int) ($kasbon->jml ?? 0),
-                    'sisa'   => (float) ($kasbon->sisa ?? 0),
+                    'sisa' => (float) ($kasbon->sisa ?? 0),
                 ],
                 'payroll' => [
-                    'total'        => $totalGajiBersih,
-                    'bulan'        => $periode['bulan'],
-                    'tahun'        => $periode['tahun'],
-                    'bulanBerjalan'=> $periode['bulan'] === $bulanIni && $periode['tahun'] === $tahunIni,
-                    'status'       => $statusPayroll->map(fn ($n) => (int) $n),
+                    'total' => $totalGajiBersih,
+                    'bulan' => $periode['bulan'],
+                    'tahun' => $periode['tahun'],
+                    'bulanBerjalan' => $periode['bulan'] === $bulanIni && $periode['tahun'] === $tahunIni,
+                    'status' => $statusPayroll->map(fn ($n) => (int) $n),
                 ],
             ],
             'sebaranDepartemen' => $sebaranDepartemen,
-            'komposisiPayroll'  => $komposisiPayroll,
-            'pending'           => $pending,
-            'jumlahPending'     => $jumlahPending,
-            'pengumuman'        => $pengumuman,
-            'pintasan'          => $pintasan,
-            'aksiUtama'         => $aksiUtama,
-            'tanggalHariIni'    => $hariIni,
+            'komposisiPayroll' => $komposisiPayroll,
+            'pending' => $pending,
+            'jumlahPending' => $jumlahPending,
+            'pengumuman' => $pengumuman,
+            'pintasan' => $pintasan,
+            'aksiUtama' => $aksiUtama,
+            'tanggalHariIni' => $hariIni,
             // Panel nota & selisih penginapan SPJ (HC, Finance, Admin)
-            'spjReimburse'      => in_array((int) $user->role_id, \App\Services\Spj\RekapSelisihSpjService::ROLE_LIHAT, true)
-                ? app(\App\Services\Spj\RekapSelisihSpjService::class)->panelDashboard($tahunIni) + [
+            'spjReimburse' => in_array((int) $user->role_id, RekapSelisihSpjService::ROLE_LIHAT, true)
+                ? app(RekapSelisihSpjService::class)->panelDashboard($tahunIni) + [
                     'urlRekap' => route('spj.rekap-selisih'),
                     'urlDaftar' => route('spj.index'),
                 ]
