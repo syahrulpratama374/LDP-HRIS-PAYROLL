@@ -2,34 +2,136 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AuditTrail;
 use App\Models\Pengaturan;
+use App\Services\Kepegawaian\Koordinat;
+use Closure;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
+use Inertia\Response;
 
 class PengaturanController extends Controller
 {
-    public function index()
+    public const MODUL_AUDIT = 'Parameter Sistem';
+
+    public function index(): Response
     {
         $pengaturan = Pengaturan::all()->keyBy('kunci')->map(function ($item) {
             return $item->nilai;
         });
 
         return Inertia::render('Admin/Pengaturan/Index', [
-            'pengaturan' => $pengaturan
+            'pengaturan' => $pengaturan,
         ]);
     }
 
-    public function store(Request $request)
+    /**
+     * Simpan parameter dari form. Hanya kunci yang dikenal form ini (lihat aturan()) dan sudah ada di tabel
+     * `pengaturans` yang diubah; kunci baru tidak dibuat dari sini. Setiap perubahan dicatat di Audit Trail.
+     */
+    public function store(Request $request): RedirectResponse
     {
-        $data = $request->except(['_token']);
+        $data = $request->validate($this->aturan(), [], $this->namaAtribut());
+
+        $tersimpan = Pengaturan::whereIn('kunci', array_keys($data))->pluck('nilai', 'kunci');
+        $lama = [];
+        $baru = [];
+        $belumAda = [];
 
         foreach ($data as $kunci => $nilai) {
-            Pengaturan::updateOrCreate(
-                ['kunci' => $kunci],
-                ['nilai' => $nilai ?? '']
-            );
+            $nilai = trim((string) $nilai);
+
+            if (! $tersimpan->has($kunci)) {
+                $belumAda[] = $kunci;
+
+                continue;
+            }
+            if ((string) $tersimpan[$kunci] === $nilai) {
+                continue;
+            }
+            $lama[$kunci] = $tersimpan[$kunci];
+            $baru[$kunci] = $nilai;
         }
 
-        return redirect()->back()->with('success', 'Parameter sistem berhasil diperbarui.');
+        if ($baru !== []) {
+            DB::transaction(function () use ($request, $lama, $baru) {
+                foreach ($baru as $kunci => $nilai) {
+                    Pengaturan::where('kunci', $kunci)->update(['nilai' => $nilai]);
+                }
+                $this->catatAudit($request, $lama, $baru);
+            });
+        }
+
+        $redirect = redirect()->back()->with('success', $baru === []
+            ? 'Tidak ada parameter yang berubah.'
+            : 'Parameter sistem berhasil diperbarui ('.count($baru).' perubahan).');
+
+        if ($belumAda !== []) {
+            $redirect->with('error', 'Parameter berikut belum terdaftar di sistem sehingga tidak disimpan: '
+                .implode(', ', array_map(fn ($kunci) => $this->namaAtribut()[$kunci], $belumAda))
+                .'. Hubungi pengembang untuk mendaftarkannya.');
+        }
+
+        return $redirect;
+    }
+
+    /** @return array<string, array<int, mixed>> */
+    private function aturan(): array
+    {
+        $nominal = ['required', 'integer', 'min:0', 'max:1000000000'];
+
+        return [
+            'koordinat_kantor' => ['required', 'string', 'max:100', function (string $atribut, mixed $nilai, Closure $gagal) {
+                if (Koordinat::baca((string) $nilai) === null) {
+                    $gagal('Koordinat kantor harus berformat "lintang, bujur" dengan lintang -90 s.d. 90 dan bujur -180 s.d. 180, contoh -7.795580, 110.369490.');
+                }
+            }],
+            'radius_absensi' => ['required', 'integer', 'min:1', 'max:100000'],
+            'jam_masuk_operasional' => ['required', 'date_format:H:i'],
+            'toleransi_keterlambatan' => ['required', 'integer', 'min:0', 'max:1440'],
+            'batas_approval_finance' => $nominal,
+            'maksimal_kasbon_finance' => $nominal,
+            'maksimal_kasbon_divisi' => $nominal,
+            'default_cuti_tahunan' => ['required', 'integer', 'min:0', 'max:365'],
+        ];
+    }
+
+    /** @return array<string, string> */
+    private function namaAtribut(): array
+    {
+        return [
+            'koordinat_kantor' => 'koordinat kantor',
+            'radius_absensi' => 'radius absensi',
+            'jam_masuk_operasional' => 'jam masuk standar',
+            'toleransi_keterlambatan' => 'toleransi terlambat',
+            'batas_approval_finance' => 'batas approval Finance',
+            'maksimal_kasbon_finance' => 'limit maksimal kasbon Finance',
+            'maksimal_kasbon_divisi' => 'limit maksimal kasbon Divisi',
+            'default_cuti_tahunan' => 'jatah cuti tahunan default',
+        ];
+    }
+
+    /**
+     * @param  array<string, string|null>  $lama
+     * @param  array<string, string>  $baru
+     */
+    private function catatAudit(Request $request, array $lama, array $baru): void
+    {
+        $json = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES;
+        $ringkas = implode(', ', array_map(
+            fn ($kunci) => "{$kunci}: {$lama[$kunci]} → {$baru[$kunci]}",
+            array_keys($baru)
+        ));
+
+        AuditTrail::create([
+            'user_id' => $request->user()->id,
+            'modul' => self::MODUL_AUDIT,
+            'aksi' => AuditTrail::potongAksi("Ubah Parameter Sistem: {$ringkas}"),
+            'data_lama' => json_encode($lama, $json),
+            'data_baru' => json_encode($baru, $json),
+            'waktu' => now(),
+        ]);
     }
 }

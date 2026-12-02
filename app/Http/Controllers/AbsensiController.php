@@ -12,11 +12,13 @@ use App\Models\PengajuanCuti;
 use App\Models\PengajuanLembur;
 use App\Models\Pengaturan;
 use App\Services\Kepegawaian\BawahanKaryawan;
+use App\Services\Kepegawaian\Koordinat;
 use App\Services\Spj\DinasLuarService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -255,23 +257,37 @@ class AbsensiController extends Controller
         $tanggal = $waktuSekarang->toDateString();
 
         // --- VALIDASI GEOFENCING ---
-        $titikKantor = Pengaturan::where('kunci', 'koordinat_kantor')->value('nilai') ?? '-7.8014,110.3644';
-        $radiusMaksimal = (int) (Pengaturan::where('kunci', 'radius_absensi')->value('nilai') ?? 50);
-
-        $koorKantor = explode(',', str_replace(' ', '', $titikKantor));
-        $koorUser = explode(',', str_replace(' ', '', $request->koordinat));
-
-        $jarakMeter = $this->hitungJarakMeter(
-            (float) $koorKantor[0], (float) $koorKantor[1],
-            (float) $koorUser[0], (float) $koorUser[1]
-        );
+        $koorUser = Koordinat::baca($request->koordinat);
+        if ($koorUser === null) {
+            return back()->withErrors(['error' => 'Gagal: Koordinat lokasi tidak valid. Muat ulang halaman dan izinkan akses lokasi.']);
+        }
 
         // SPJ aktif (sudah disetujui atasan & dalam rentang tanggal perjalanan) -> radius kantor diabaikan,
         // tetapi selfie & koordinat tetap dicatat dan status menjadi 'Dinas Luar'.
         $sedangSPJ = app(DinasLuarService::class)->sedangDinasLuar($karyawan->id, $tanggal);
 
-        if (! $sedangSPJ && $jarakMeter > $radiusMaksimal) {
-            return back()->withErrors(['error' => 'Gagal: Anda di luar jangkauan kantor. Jarak Anda '.round($jarakMeter)."m (Batas: {$radiusMaksimal}m)."]);
+        if (! $sedangSPJ) {
+            $teksKantor = Pengaturan::where('kunci', 'koordinat_kantor')->value('nilai') ?? '-7.8014,110.3644';
+            $teksRadius = Pengaturan::where('kunci', 'radius_absensi')->value('nilai') ?? '50';
+            $koorKantor = Koordinat::baca($teksKantor);
+            $radiusMaksimal = is_numeric($teksRadius) ? (int) $teksRadius : 0;
+
+            if ($koorKantor === null || $radiusMaksimal <= 0) {
+                Log::warning('Presensi ditolak: pengaturan lokasi kantor tidak valid.', [
+                    'koordinat_kantor' => $teksKantor, 'radius_absensi' => $teksRadius,
+                ]);
+
+                return back()->withErrors(['error' => 'Gagal: Pengaturan lokasi kantor belum valid, hubungi Admin.']);
+            }
+
+            $jarakMeter = $this->hitungJarakMeter(
+                $koorKantor['lintang'], $koorKantor['bujur'],
+                $koorUser['lintang'], $koorUser['bujur']
+            );
+
+            if ($jarakMeter > $radiusMaksimal) {
+                return back()->withErrors(['error' => 'Gagal: Anda di luar jangkauan kantor. Jarak Anda '.round($jarakMeter)."m (Batas: {$radiusMaksimal}m)."]);
+            }
         }
 
         // Swafoto baru disimpan setelah semua pemeriksaan lolos (lihat simpanFoto), agar tidak ada berkas yatim.

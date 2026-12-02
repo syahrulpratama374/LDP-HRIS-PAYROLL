@@ -5,11 +5,12 @@ import InputRupiah from "@/Components/InputRupiah";
 import InputLabel from "@/Components/InputLabel";
 import TextInput from "@/Components/TextInput";
 import PrimaryButton from "@/Components/PrimaryButton";
+import InputError from "@/Components/InputError";
 
 export default function Index({ auth, pengaturan }) {
     const { flash } = usePage().props;
 
-    const { data, setData, post, processing } = useForm({
+    const { data, setData, post, processing, errors } = useForm({
         koordinat_kantor: pengaturan.koordinat_kantor || "",
         radius_absensi: pengaturan.radius_absensi || "",
         jam_masuk_operasional: pengaturan.jam_masuk_operasional || "",
@@ -44,6 +45,11 @@ export default function Index({ auth, pengaturan }) {
                             {flash.success}
                         </div>
                     )}
+                    {flash?.error && (
+                        <div role="alert" className="mb-4 p-4 bg-red-50 border border-red-300 text-red-700 rounded">
+                            {flash.error}
+                        </div>
+                    )}
 
                     <form
                         onSubmit={handleSubmit}
@@ -71,6 +77,7 @@ export default function Index({ auth, pengaturan }) {
                                     <p className="text-[10px] text-gray-500 mt-1">
                                         Contoh: -7.795580, 110.369490
                                     </p>
+                                    <InputError message={errors.koordinat_kantor} className="mt-1" />
                                 </div>
                                 <div>
                                     <InputLabel value="Radius Absensi (Meter)" />
@@ -85,6 +92,7 @@ export default function Index({ auth, pengaturan }) {
                                             )
                                         }
                                     />
+                                    <InputError message={errors.radius_absensi} className="mt-1" />
                                 </div>
                                 <div>
                                     <InputLabel value="Jam Masuk Standar (Reguler)" />
@@ -99,6 +107,7 @@ export default function Index({ auth, pengaturan }) {
                                             )
                                         }
                                     />
+                                    <InputError message={errors.jam_masuk_operasional} className="mt-1" />
                                 </div>
                                 <div>
                                     <InputLabel value="Toleransi Terlambat (Menit)" />
@@ -113,6 +122,7 @@ export default function Index({ auth, pengaturan }) {
                                             )
                                         }
                                     />
+                                    <InputError message={errors.toleransi_keterlambatan} className="mt-1" />
                                 </div>
                             </div>
 
@@ -124,14 +134,17 @@ export default function Index({ auth, pengaturan }) {
                                 <div>
                                     <InputLabel value="Limit Maksimal Kasbon Finance (Rp)" />
                                     <InputRupiah value={data.maksimal_kasbon_finance} onChange={(v) => setData("maksimal_kasbon_finance", v)} wrapperClassName="mt-1" className="text-sm" />
+                                    <InputError message={errors.maksimal_kasbon_finance} className="mt-1" />
                                 </div>
                                 <div>
                                     <InputLabel value="Limit Maksimal Kasbon Divisi (Rp)" />
                                     <InputRupiah value={data.maksimal_kasbon_divisi} onChange={(v) => setData("maksimal_kasbon_divisi", v)} wrapperClassName="mt-1" className="text-sm" />
+                                    <InputError message={errors.maksimal_kasbon_divisi} className="mt-1" />
                                 </div>
                                 <div>
                                     <InputLabel value="Batas Approval Direktur SPJ / Finance (Rp)" />
                                     <InputRupiah value={data.batas_approval_finance} onChange={(v) => setData("batas_approval_finance", v)} wrapperClassName="mt-1" className="text-sm" />
+                                    <InputError message={errors.batas_approval_finance} className="mt-1" />
                                 </div>
                                 <div>
                                     <InputLabel value="Jatah Cuti Tahunan Default (Hari)" />
@@ -146,6 +159,7 @@ export default function Index({ auth, pengaturan }) {
                                             )
                                         }
                                     />
+                                    <InputError message={errors.default_cuti_tahunan} className="mt-1" />
                                 </div>
                             </div>
                         </div>
