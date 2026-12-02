@@ -67,6 +67,9 @@ Route::middleware(['auth', 'verified', 'dynamic.role'])->group(function () {
     // --- SELF-SERVICE KARYAWAN (ESS) ---
     Route::get('/absensi/karyawan', [AbsensiController::class, 'create'])->name('absensi.create');
     Route::post('/absensi/karyawan', [AbsensiController::class, 'store'])->name('absensi.store');
+    // Swafoto presensi dari disk privat; lolos menu lewat prefix 'absensi.', izin dicek Gate lihat-foto-absensi
+    Route::get('/absensi/foto/{absensi}/{jenis}', [AbsensiController::class, 'foto'])
+        ->whereNumber('absensi')->whereIn('jenis', ['masuk', 'keluar'])->name('absensi.foto');
 
     Route::get('/cuti', [PengajuanCutiController::class, 'index'])->name('cuti.index');
     Route::get('/cuti/ajukan', [PengajuanCutiController::class, 'create'])->name('cuti.create');

@@ -24,6 +24,7 @@ class DinasLuarSpjTest extends KeuanganTestCase
     {
         parent::setUp();
         Storage::fake('public');
+        Storage::fake('local'); // swafoto presensi disimpan di disk privat
         DB::table('pengaturans')->insert([
             ['kunci' => 'koordinat_kantor', 'nilai' => self::KANTOR, 'created_at' => now(), 'updated_at' => now()],
             ['kunci' => 'radius_absensi', 'nilai' => '50', 'created_at' => now(), 'updated_at' => now()],

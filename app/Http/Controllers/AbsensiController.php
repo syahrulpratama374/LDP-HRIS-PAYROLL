@@ -16,8 +16,10 @@ use App\Services\Spj\DinasLuarService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class AbsensiController extends Controller
 {
@@ -39,12 +41,12 @@ class AbsensiController extends Controller
 
         // Supervisor/Manager (role 5) hanya melihat bawahannya (langsung & tidak langsung) + bawahan
         // pemberi delegasi wewenang yang aktif hari ini. Role 1, 2, 3 melihat semua karyawan & departemen.
-        $cakupanTerbatas = $request->user()->role_id == 5;
+        // Sumber cakupan yang sama dipakai Gate `lihat-foto-absensi`.
+        $cakupanIds = app(BawahanKaryawan::class)->cakupanMonitorAbsensi($request->user());
+        $cakupanTerbatas = $cakupanIds !== null;
         $departemens = Departemen::orderBy('nama_departemen');
 
         if ($cakupanTerbatas) {
-            $atasan = $request->user()->karyawan;
-            $cakupanIds = $atasan ? app(BawahanKaryawan::class)->cakupanAtasan($atasan) : [];
             $query->whereIn('id', $cakupanIds);
 
             // Dropdown hanya departemen yang berisi bawahan aktif dalam cakupan
@@ -144,8 +146,10 @@ class AbsensiController extends Controller
                 'status_absensi' => $statusAbsensi,
                 'waktu_masuk' => $absensi ? $absensi->waktu_masuk : null,
                 'waktu_keluar' => $absensi ? $absensi->waktu_keluar : null,
-                'foto_masuk' => $absensi ? $absensi->foto_masuk_path : null,
-                'foto_keluar' => $absensi ? $absensi->foto_keluar_path : null,
+                // Path berkas tidak dikirim; foto dibuka lewat route absensi.foto (cek Gate di server)
+                'absensi_id' => $absensi ? $absensi->id : null,
+                'ada_foto_masuk' => (bool) ($absensi?->foto_masuk_path),
+                'ada_foto_keluar' => (bool) ($absensi?->foto_keluar_path),
                 'koordinat_masuk' => $absensi ? $absensi->koordinat_masuk : null,
                 'menit_terlambat' => $menitTerlambat,
                 'catatan' => $catatan,
@@ -270,12 +274,11 @@ class AbsensiController extends Controller
             return back()->withErrors(['error' => 'Gagal: Anda di luar jangkauan kantor. Jarak Anda '.round($jarakMeter)."m (Batas: {$radiusMaksimal}m)."]);
         }
 
-        // --- PROSES GAMBAR ---
-        $image_parts = explode(';base64,', $request->image);
-        $image_base64 = base64_decode($image_parts[1]);
-        $fileName = $karyawan->id.'_'.$request->tipe.'_'.$waktuSekarang->format('Ymd_His').'.jpg';
-        $filePath = 'absensi/'.$fileName;
-        Storage::disk('public')->put($filePath, $image_base64);
+        // Swafoto baru disimpan setelah semua pemeriksaan lolos (lihat simpanFoto), agar tidak ada berkas yatim.
+        $fotoBiner = $this->dekodeFoto($request->image);
+        if ($fotoBiner === null) {
+            return back()->withErrors(['error' => 'Gagal: Foto absensi tidak terbaca. Silakan ambil ulang foto.']);
+        }
 
         $absensi = Absensi::where('karyawan_id', $karyawan->id)->where('tanggal', $tanggal)->first();
         $isNoc = $karyawan->departemen && $karyawan->departemen->is_wajib_logbook;
@@ -341,7 +344,7 @@ class AbsensiController extends Controller
                 'tanggal' => $tanggal,
                 'waktu_masuk' => $waktuSekarang,
                 'koordinat_masuk' => $request->koordinat,
-                'foto_masuk_path' => $filePath,
+                'foto_masuk_path' => $this->simpanFoto($fotoBiner, $waktuSekarang),
                 'status' => $status,
                 'catatan' => $catatan,
             ]);
@@ -379,12 +382,51 @@ class AbsensiController extends Controller
             $absensi->update([
                 'waktu_keluar' => $waktuSekarang,
                 'koordinat_keluar' => $request->koordinat,
-                'foto_keluar_path' => $filePath,
+                'foto_keluar_path' => $this->simpanFoto($fotoBiner, $waktuSekarang),
                 'catatan' => $catatanKeluar,
             ]);
 
             return back()->with('success', 'Clock Out berhasil dicatat! Selamat beristirahat.');
         }
+    }
+
+    /**
+     * Buka swafoto presensi (masuk/keluar) dari disk privat. Hanya untuk yang lolos Gate
+     * `lihat-foto-absensi`; pembukaan oleh selain pemilik dicatat di Audit Trail.
+     */
+    public function foto(Request $request, Absensi $absensi, string $jenis): StreamedResponse
+    {
+        Gate::authorize('lihat-foto-absensi', $absensi);
+
+        $path = $absensi->getAttribute(Absensi::KOLOM_FOTO[$jenis]);
+        abort_unless($path && Storage::disk(Absensi::DISK_FOTO)->exists($path), 404, 'Foto presensi tidak ditemukan.');
+
+        if (! $absensi->milik($request->user())) {
+            $absensi->catatAksesFoto($request->user(), $jenis, $request->ip());
+        }
+
+        return Storage::disk(Absensi::DISK_FOTO)->response($path, null, [
+            'Cache-Control' => 'no-store, private',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
+    /** Isi biner dari data URL base64 (`data:image/jpeg;base64,...`); null bila tidak terbaca. */
+    private function dekodeFoto(string $dataUrl): ?string
+    {
+        $bagian = explode(';base64,', $dataUrl, 2);
+        $biner = isset($bagian[1]) ? base64_decode($bagian[1], true) : false;
+
+        return $biner === false || $biner === '' ? null : $biner;
+    }
+
+    /** Simpan swafoto ke disk privat dengan nama acak; kembalikan path relatifnya. */
+    private function simpanFoto(string $biner, Carbon $waktu): string
+    {
+        $path = Absensi::pathFotoBaru($waktu);
+        Storage::disk(Absensi::DISK_FOTO)->put($path, $biner);
+
+        return $path;
     }
 
     private function hitungJarakMeter($lat1, $lon1, $lat2, $lon2)

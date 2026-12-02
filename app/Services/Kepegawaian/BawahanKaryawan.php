@@ -4,6 +4,7 @@ namespace App\Services\Kepegawaian;
 
 use App\Models\DelegasiWewenang;
 use App\Models\Karyawan;
+use App\Models\User;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 
@@ -16,6 +17,9 @@ use Illuminate\Support\Carbon;
  */
 class BawahanKaryawan
 {
+    /** Role yang cakupan Monitor Absensi-nya dibatasi pada bawahan. */
+    public const ROLE_SUPERVISOR = 5;
+
     /**
      * ID seluruh bawahan (langsung dan tidak langsung) dari karyawan $atasanId.
      *
@@ -71,5 +75,21 @@ class BawahanKaryawan
         }
 
         return array_values(array_diff(array_unique($ids), [$atasan->id]));
+    }
+
+    /**
+     * Cakupan data Monitor Absensi untuk $user: null = semua karyawan (role selain Supervisor),
+     * array = hanya ID karyawan ini (Supervisor: cakupanAtasan(); tanpa data karyawan = kosong).
+     * Satu sumber untuk daftar Monitor Absensi dan Gate `lihat-foto-absensi`.
+     *
+     * @return array<int, int>|null
+     */
+    public function cakupanMonitorAbsensi(User $user): ?array
+    {
+        if ((int) $user->role_id !== self::ROLE_SUPERVISOR) {
+            return null;
+        }
+
+        return $user->karyawan ? $this->cakupanAtasan($user->karyawan) : [];
     }
 }

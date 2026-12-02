@@ -390,9 +390,9 @@ export default function Index({
                                                                     },
                                                                 )}
                                                             </span>
-                                                            {item.foto_masuk && (
+                                                            {item.ada_foto_masuk && item.absensi_id && (
                                                                 <a
-                                                                    href={`/storage/${item.foto_masuk}`}
+                                                                    href={route("absensi.foto", [item.absensi_id, "masuk"])}
                                                                     target="_blank"
                                                                     rel="noreferrer"
                                                                     className="block text-[11px] text-indigo-600 hover:underline mt-0.5"
@@ -423,9 +423,9 @@ export default function Index({
                                                                     },
                                                                 )}
                                                             </span>
-                                                            {item.foto_keluar && (
+                                                            {item.ada_foto_keluar && item.absensi_id && (
                                                                 <a
-                                                                    href={`/storage/${item.foto_keluar}`}
+                                                                    href={route("absensi.foto", [item.absensi_id, "keluar"])}
                                                                     target="_blank"
                                                                     rel="noreferrer"
                                                                     className="block text-[11px] text-indigo-600 hover:underline mt-0.5"
