@@ -91,6 +91,8 @@ class PengaturanController extends Controller
             'radius_absensi' => ['required', 'integer', 'min:1', 'max:100000'],
             'jam_masuk_operasional' => ['required', 'date_format:H:i'],
             'toleransi_keterlambatan' => ['required', 'integer', 'min:0', 'max:1440'],
+            // Jendela clock-in karyawan shift sebelum jam masuk; > 4 jam akan menumpuk dengan shift sebelumnya (shift 8 jam)
+            'buka_absen_menit' => ['required', 'integer', 'min:0', 'max:240'],
             'batas_approval_finance' => $nominal,
             'maksimal_kasbon_finance' => $nominal,
             'maksimal_kasbon_divisi' => $nominal,
@@ -106,6 +108,7 @@ class PengaturanController extends Controller
             'radius_absensi' => 'radius absensi',
             'jam_masuk_operasional' => 'jam masuk standar',
             'toleransi_keterlambatan' => 'toleransi terlambat',
+            'buka_absen_menit' => 'jendela buka absen shift',
             'batas_approval_finance' => 'batas approval Finance',
             'maksimal_kasbon_finance' => 'limit maksimal kasbon Finance',
             'maksimal_kasbon_divisi' => 'limit maksimal kasbon Divisi',

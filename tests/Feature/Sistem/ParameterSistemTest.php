@@ -3,6 +3,8 @@
 namespace Tests\Feature\Sistem;
 
 use App\Models\User;
+use App\Services\KasbonLimitService;
+use Database\Seeders\PengaturanSeeder;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Feature\Keuangan\KeuanganTestCase;
@@ -13,12 +15,13 @@ use Tests\Feature\Keuangan\KeuanganTestCase;
  */
 class ParameterSistemTest extends KeuanganTestCase
 {
-    /** Kunci yang ada di DB lokal per 2026-12-02 (maksimal_kasbon_* belum ada). */
+    /** Kunci yang ada di DB (maksimal_kasbon_* sengaja tidak ada untuk menguji kunci yang belum terdaftar). */
     private const AWAL = [
         'koordinat_kantor' => '-7.795580, 110.369490',
         'radius_absensi' => '5000',
         'jam_masuk_operasional' => '08:00',
         'toleransi_keterlambatan' => '15',
+        'buka_absen_menit' => '60',
         'batas_approval_finance' => '5000000',
         'default_cuti_tahunan' => '12',
     ];
@@ -121,6 +124,8 @@ class ParameterSistemTest extends KeuanganTestCase
             'jam masuk tidak ada' => ['jam_masuk_operasional', '25:00'],
             'toleransi negatif' => ['toleransi_keterlambatan', '-1'],
             'toleransi lebih dari sehari' => ['toleransi_keterlambatan', '1441'],
+            'buka absen negatif' => ['buka_absen_menit', '-1'],
+            'buka absen lebih dari 4 jam' => ['buka_absen_menit', '241'],
             'nominal negatif' => ['batas_approval_finance', '-1'],
             'nominal bukan angka' => ['maksimal_kasbon_finance', 'lima juta'],
             'cuti lebih dari setahun' => ['default_cuti_tahunan', '366'],
@@ -143,6 +148,21 @@ class ParameterSistemTest extends KeuanganTestCase
     {
         $this->simpan($this->payload(['koordinat_kantor' => 'kantor pusat']))
             ->assertSessionHasErrors(['koordinat_kantor' => 'Koordinat kantor harus berformat "lintang, bujur" dengan lintang -90 s.d. 90 dan bujur -180 s.d. 180, contoh -7.795580, 110.369490.']);
+    }
+
+    public function test_seeder_mendaftarkan_kunci_baru_dengan_nilai_cadangan_kode_tanpa_menimpa(): void
+    {
+        $kasbon = app(KasbonLimitService::class);
+        $cadanganFinance = $kasbon->plafonJenis('Finance');
+        $cadanganDivisi = $kasbon->plafonJenis('Divisi');
+        DB::table('pengaturans')->where('kunci', 'buka_absen_menit')->delete();
+
+        $this->seed(PengaturanSeeder::class);
+
+        $this->assertEquals($cadanganFinance, $this->nilai('maksimal_kasbon_finance'));
+        $this->assertEquals($cadanganDivisi, $this->nilai('maksimal_kasbon_divisi'));
+        $this->assertSame('60', $this->nilai('buka_absen_menit'), 'Sama dengan cadangan AbsensiController');
+        $this->assertSame('5000', $this->nilai('radius_absensi'), 'Nilai yang sudah ada tidak ditimpa');
     }
 
     public function test_selain_admin_tidak_dapat_mengubah(): void

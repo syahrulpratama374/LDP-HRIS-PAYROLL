@@ -15,6 +15,7 @@ export default function Index({ auth, pengaturan }) {
         radius_absensi: pengaturan.radius_absensi || "",
         jam_masuk_operasional: pengaturan.jam_masuk_operasional || "",
         toleransi_keterlambatan: pengaturan.toleransi_keterlambatan || "",
+        buka_absen_menit: pengaturan.buka_absen_menit ?? "60",
         batas_approval_finance: pengaturan.batas_approval_finance || "",
         maksimal_kasbon_finance:
             pengaturan.maksimal_kasbon_finance || "5000000",
@@ -124,6 +125,26 @@ export default function Index({ auth, pengaturan }) {
                                     />
                                     <InputError message={errors.toleransi_keterlambatan} className="mt-1" />
                                 </div>
+                                <div>
+                                    <InputLabel value="Buka Absen Shift (Menit sebelum jam masuk)" />
+                                    <TextInput
+                                        type="number"
+                                        min="0"
+                                        max="240"
+                                        className="mt-1 block w-full text-sm"
+                                        value={data.buka_absen_menit}
+                                        onChange={(e) =>
+                                            setData(
+                                                "buka_absen_menit",
+                                                e.target.value,
+                                            )
+                                        }
+                                    />
+                                    <p className="text-[10px] text-gray-500 mt-1">
+                                        Hanya untuk departemen shift (roster). 0–240 menit; contoh 60 = Shift Pagi 07:00 bisa clock-in mulai 06:00.
+                                    </p>
+                                    <InputError message={errors.buka_absen_menit} className="mt-1" />
+                                </div>
                             </div>
 
                             {/* BLOK FINANCE & HR */}
@@ -142,7 +163,8 @@ export default function Index({ auth, pengaturan }) {
                                     <InputError message={errors.maksimal_kasbon_divisi} className="mt-1" />
                                 </div>
                                 <div>
-                                    <InputLabel value="Batas Approval Direktur SPJ / Finance (Rp)" />
+                                    <InputLabel value="Batas Approval Direktur SPJ / Finance (Rp) (belum dipakai)" />
+                                    <p className="text-[10px] text-gray-500 mt-1">Belum dibaca sistem; akan diputuskan bersama alur approval Direktur.</p>
                                     <InputRupiah value={data.batas_approval_finance} onChange={(v) => setData("batas_approval_finance", v)} wrapperClassName="mt-1" className="text-sm" />
                                     <InputError message={errors.batas_approval_finance} className="mt-1" />
                                 </div>

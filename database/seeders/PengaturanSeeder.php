@@ -135,6 +135,23 @@ class PengaturanSeeder extends Seeder
                 'nilai' => '30',
                 'keterangan' => 'Total cicilan kasbon aktif maksimal (% dari gaji pokok).',
             ],
+            // Nilai = cadangan yang sudah dipakai kode (KasbonLimitService::plafonJenis, AbsensiController),
+            // jadi mendaftarkannya tidak mengubah perilaku; hanya membuatnya bisa diatur dari Parameter Sistem.
+            [
+                'kunci' => 'maksimal_kasbon_finance',
+                'nilai' => '5000000',
+                'keterangan' => 'Plafon nominal kasbon jenis Finance per karyawan (Rp).',
+            ],
+            [
+                'kunci' => 'maksimal_kasbon_divisi',
+                'nilai' => '1000000',
+                'keterangan' => 'Plafon nominal kasbon jenis Divisi per karyawan (Rp).',
+            ],
+            [
+                'kunci' => 'buka_absen_menit',
+                'nilai' => '60',
+                'keterangan' => 'Clock-in karyawan shift dibuka sekian menit sebelum jam masuk shift.',
+            ],
         ];
 
         // firstOrCreate: kunci baru dibuat, nilai yang sudah ada (mis. diubah HC) tidak pernah ditimpa

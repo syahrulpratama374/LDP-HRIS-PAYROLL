@@ -15,6 +15,7 @@ use App\Services\Kepegawaian\BawahanKaryawan;
 use App\Services\Kepegawaian\Koordinat;
 use App\Services\Spj\DinasLuarService;
 use Carbon\Carbon;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
@@ -355,15 +356,24 @@ class AbsensiController extends Controller
                 $catatan .= " | Terlambat {$selisih} menit";
             }
 
-            Absensi::create([
-                'karyawan_id' => $karyawan->id,
-                'tanggal' => $tanggal,
-                'waktu_masuk' => $waktuSekarang,
-                'koordinat_masuk' => $request->koordinat,
-                'foto_masuk_path' => $this->simpanFoto($fotoBiner, $waktuSekarang),
-                'status' => $status,
-                'catatan' => $catatan,
-            ]);
+            $pathFoto = $this->simpanFoto($fotoBiner, $waktuSekarang);
+
+            try {
+                Absensi::create([
+                    'karyawan_id' => $karyawan->id,
+                    'tanggal' => $tanggal,
+                    'waktu_masuk' => $waktuSekarang,
+                    'koordinat_masuk' => $request->koordinat,
+                    'foto_masuk_path' => $pathFoto,
+                    'status' => $status,
+                    'catatan' => $catatan,
+                ]);
+            } catch (UniqueConstraintViolationException) {
+                // Klik ganda / dua tab: permintaan lain sudah membuat baris hari ini lebih dulu (indeks unik karyawan_id + tanggal)
+                Storage::disk(Absensi::DISK_FOTO)->delete($pathFoto);
+
+                return back()->withErrors(['error' => 'Anda sudah melakukan Clock In hari ini.']);
+            }
 
             return back()->with('success', 'Clock In berhasil! Status: '.$status);
         }
@@ -380,27 +390,36 @@ class AbsensiController extends Controller
             }
 
             $catatanKeluar = $absensi->catatan;
-
             if ($request->filled('catatan_logbook')) {
                 $tambahanLogbook = 'Handover: '.$request->catatan_logbook;
                 $catatanKeluar = $catatanKeluar ? $catatanKeluar.' | '.$tambahanLogbook : $tambahanLogbook;
-
-                if ($isNoc && $request->shift_id) {
-                    LogbookShift::create([
-                        'karyawan_id' => $karyawan->id,
-                        'shift_id' => $request->shift_id,
-                        'tanggal' => $tanggal,
-                        'catatan_handover' => $request->catatan_logbook,
-                    ]);
-                }
             }
 
-            $absensi->update([
+            $pathFoto = $this->simpanFoto($fotoBiner, $waktuSekarang);
+
+            // Hanya baris yang belum clock-out yang diubah: klik ganda / dua tab tidak menimpa clock-out pertama
+            $diubah = Absensi::whereKey($absensi->id)->whereNull('waktu_keluar')->update([
                 'waktu_keluar' => $waktuSekarang,
                 'koordinat_keluar' => $request->koordinat,
-                'foto_keluar_path' => $this->simpanFoto($fotoBiner, $waktuSekarang),
+                'foto_keluar_path' => $pathFoto,
                 'catatan' => $catatanKeluar,
             ]);
+
+            if ($diubah === 0) {
+                Storage::disk(Absensi::DISK_FOTO)->delete($pathFoto);
+
+                return back()->withErrors(['error' => 'Anda sudah melakukan Clock Out hari ini.']);
+            }
+
+            // Logbook dibuat setelah clock-out benar-benar tercatat agar tidak ganda
+            if ($request->filled('catatan_logbook') && $isNoc && $request->shift_id) {
+                LogbookShift::create([
+                    'karyawan_id' => $karyawan->id,
+                    'shift_id' => $request->shift_id,
+                    'tanggal' => $tanggal,
+                    'catatan_handover' => $request->catatan_logbook,
+                ]);
+            }
 
             return back()->with('success', 'Clock Out berhasil dicatat! Selamat beristirahat.');
         }
