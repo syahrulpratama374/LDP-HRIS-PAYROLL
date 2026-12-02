@@ -4,6 +4,7 @@ namespace Tests\Feature\Sistem;
 
 use App\Http\Controllers\Admin\RoleMenuController;
 use App\Models\User;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -212,5 +213,12 @@ class RoleManagementTest extends KeuanganTestCase
 
         $this->assertDatabaseCount('roles', 6);
         $this->assertDatabaseCount('audit_trails', 0);
+    }
+
+    public function test_pasangan_role_dan_menu_yang_sama_ditolak_oleh_indeks_unik(): void
+    {
+        $this->expectException(UniqueConstraintViolationException::class);
+
+        DB::table('role_has_menus')->insert(['role_id' => 6, 'menu_id' => $this->menuCutiId, 'created_at' => now(), 'updated_at' => now()]);
     }
 }
