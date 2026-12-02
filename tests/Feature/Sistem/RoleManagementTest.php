@@ -109,18 +109,16 @@ class RoleManagementTest extends KeuanganTestCase
         $this->assertSame(['role_id' => $roleId, 'nama_role' => 'Auditor Internal'], json_decode($log->data_baru, true));
     }
 
-    public function test_teks_aksi_dipotong_agar_muat_kolom_50_karakter(): void
+    public function test_nama_role_terpanjang_tercatat_utuh_di_aksi(): void
     {
-        $nama = str_repeat('Koordinator Wilayah ', 2).'Jawa Timur'; // 50 karakter
+        $nama = str_repeat('Koordinator Wilayah ', 2).'Jawa Timur'; // 50 karakter, batas validasi
 
         $this->actingAs($this->admin)
             ->post(route('admin.role.storeRole'), ['nama_role' => $nama])
             ->assertSessionHas('success');
 
         $log = DB::table('audit_trails')->sole();
-        $this->assertLessThanOrEqual(50, mb_strlen($log->aksi));
-        $this->assertStringStartsWith('Tambah Role: Koordinator', $log->aksi);
-        $this->assertSame($nama, json_decode($log->data_baru, true)['nama_role']);
+        $this->assertSame('Tambah Role: '.$nama, $log->aksi);
     }
 
     public function test_admin_membuka_halaman_dengan_semua_role_dan_pohon_menu(): void

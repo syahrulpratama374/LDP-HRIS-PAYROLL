@@ -9,25 +9,24 @@ use App\Models\MasterTarifSpj;
 use App\Models\MasterTemplateSurat;
 use App\Models\Spj;
 use App\Models\SpjApproval;
+use App\Models\SpjBiaya;
+use App\Models\SpjPembayaran;
 use App\Models\UnitPenerbitSurat;
 use App\Models\User;
 use App\Services\Spj\OtorisasiApprovalSpj;
+use App\Services\Spj\PembayaranSpjService;
+use App\Services\Spj\PenutupanSpjService;
+use App\Services\Spj\ReimburseSpjService;
+use App\Services\Spj\RekapSelisihSpjService;
 use App\Services\Spj\RekeningSpj;
+use App\Services\Spj\RisalahSpjService;
 use App\Services\Spj\SpjKalkulator;
 use App\Services\Spj\SpjPdfService;
-use App\Services\Spj\RekapSelisihSpjService;
-use App\Services\Spj\ReimburseSpjService;
-use App\Services\Spj\PembayaranSpjService;
-use App\Services\Spj\RisalahSpjService;
-use App\Services\Spj\PenutupanSpjService;
-use App\Models\SpjPembayaran;
-use App\Models\SpjBiaya;
 use App\Support\Terbilang;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -634,7 +633,7 @@ class SpjController extends Controller
         AuditTrail::create([
             'user_id' => $request->user()->id,
             'modul' => 'SPJ Perjalanan Dinas',
-            'aksi' => Str::limit($aksi, 50, ''),
+            'aksi' => AuditTrail::potongAksi($aksi),
             'data_lama' => null,
             'data_baru' => json_encode(['spj_id' => $spj->id, 'status' => $spj->status, 'total_uang_harian' => (float) $spj->total_uang_harian]),
             'waktu' => now(),

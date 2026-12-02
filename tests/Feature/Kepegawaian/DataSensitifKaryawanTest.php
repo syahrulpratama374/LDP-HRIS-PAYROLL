@@ -368,8 +368,8 @@ class DataSensitifKaryawanTest extends KeuanganTestCase
     }
 
     /**
-     * Kolom audit_trails.aksi varchar(50): MySQL strict menolak teks lebih panjang (SQLite tidak),
-     * sehingga panjangnya diasersi langsung.
+     * Kolom audit_trails.aksi varchar(255): MySQL strict menolak teks lebih panjang (SQLite tidak),
+     * sehingga panjangnya diasersi langsung. Teks dipendekkan bertahap hanya bila tidak muat.
      *
      * @return array<string, array{string, string, ?string, string}>
      */
@@ -377,14 +377,16 @@ class DataSensitifKaryawanTest extends KeuanganTestCase
     {
         return [
             'muat utuh' => ['Dudu', 'npwp', null, 'Melihat NPWP milik Dudu (LDP-26099)'],
-            'rekening, nama sedang: NIK dilepas' => ['Wahyu Setiawan', 'no_rek_bca', null, 'Melihat No. Rekening BCA milik Wahyu Setiawan'],
-            'rekening, nama panjang: dipotong' => ['Muhammad Fajar Ramadhan Kusumawardhana', 'no_rek_bca', null, 'Melihat No. Rekening BCA milik Muhammad Fajar Ram…'],
-            'keluarga: nama anggota tanpa nama pemilik' => ['Dudu', 'nik_keluarga', 'Siti', 'Melihat NIK anggota keluarga milik Siti'],
+            'rekening, nama panjang: tetap utuh' => ['Muhammad Fajar Ramadhan Kusumawardhana', 'no_rek_bca', null, 'Melihat No. Rekening BCA milik Muhammad Fajar Ramadhan Kusumawardhana (LDP-26099)'],
+            'keluarga: utuh dengan nama pemilik' => ['Dudu', 'nik_keluarga', 'Siti', 'Melihat NIK anggota keluarga milik Siti (keluarga Dudu) (LDP-26099)'],
+            'keluarga, nama pemilik sangat panjang: nama pemilik dilepas' => [str_repeat('A', 230), 'nik_keluarga', 'Siti', 'Melihat NIK anggota keluarga milik Siti (LDP-26099)'],
+            'rekening, nama sangat panjang: NIK dilepas' => [str_repeat('B', 220), 'no_rek_bca', null, 'Melihat No. Rekening BCA milik '.str_repeat('B', 220)],
+            'rekening, nama melebihi kolom: dipotong' => [str_repeat('C', 240), 'no_rek_bca', null, 'Melihat No. Rekening BCA milik '.str_repeat('C', 223).'…'],
         ];
     }
 
     #[DataProvider('teksAksiPanjang')]
-    public function test_teks_aksi_audit_tidak_melebihi_50_karakter(string $nama, string $jenis, ?string $namaKeluarga, string $harapan): void
+    public function test_teks_aksi_audit_tidak_melebihi_255_karakter(string $nama, string $jenis, ?string $namaKeluarga, string $harapan): void
     {
         $pemilik = (new Karyawan)->forceFill(['nama_lengkap' => $nama, 'nik_internal' => 'LDP-26099']);
         $keluarga = $namaKeluarga === null ? null : (new KeluargaKaryawan)->forceFill(['nama_anggota' => $namaKeluarga]);
@@ -392,18 +394,17 @@ class DataSensitifKaryawanTest extends KeuanganTestCase
         $aksi = DataSensitifKaryawan::teksAksi($pemilik, $jenis, $keluarga);
 
         $this->assertSame($harapan, $aksi);
-        $this->assertLessThanOrEqual(50, mb_strlen($aksi));
+        $this->assertLessThanOrEqual(255, mb_strlen($aksi));
     }
 
-    public function test_pembukaan_rekening_milik_nama_panjang_tercatat_dengan_aksi_maksimal_50_karakter(): void
+    public function test_pembukaan_rekening_milik_nama_panjang_tercatat_utuh_dengan_nik(): void
     {
         DB::table('karyawans')->where('id', $this->karyawanId)->update(['nama_lengkap' => 'Muhammad Fajar Ramadhan Kusumawardhana']);
 
         $this->mintaLengkap($this->hc, 'no_rek_bca')->assertOk()->assertJson(['status' => 'ada', 'nilai' => self::REKENING]);
 
         $log = DB::table('audit_trails')->sole();
-        $this->assertLessThanOrEqual(50, mb_strlen($log->aksi));
-        $this->assertStringStartsWith('Melihat No. Rekening BCA milik Muhammad', $log->aksi);
+        $this->assertSame('Melihat No. Rekening BCA milik Muhammad Fajar Ramadhan Kusumawardhana (LDP-26099)', $log->aksi);
         $this->assertSame('LDP-26099', json_decode($log->data_baru, true)['nik_internal']);
     }
 }

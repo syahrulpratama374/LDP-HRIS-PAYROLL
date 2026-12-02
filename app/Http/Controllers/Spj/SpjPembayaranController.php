@@ -10,7 +10,6 @@ use App\Models\SpjPeserta;
 use App\Services\Spj\PembayaranSpjService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 /**
@@ -100,7 +99,7 @@ class SpjPembayaranController extends Controller
         AuditTrail::create([
             'user_id' => $request->user()->id,
             'modul' => 'SPJ Perjalanan Dinas',
-            'aksi' => Str::limit($aksi, 50, ''),
+            'aksi' => AuditTrail::potongAksi($aksi),
             'data_lama' => $lama ? json_encode($ringkas($lama)) : null,
             'data_baru' => json_encode(array_filter([...($ringkas($baru) ?? []), 'alasan' => $alasan], fn ($v) => $v !== null)),
             'waktu' => now(),

@@ -7,7 +7,6 @@ use App\Models\AuditTrail;
 use App\Models\Spj;
 use App\Services\Spj\PenutupanSpjService;
 use Illuminate\Http\Request;
-use Illuminate\Support\Str;
 
 /** Penutupan SPJ: Tandai Selesai (Finance) dan Batalkan (pengaju sebelum disetujui; HC setelah disetujui). */
 class SpjPenutupanController extends Controller
@@ -59,7 +58,7 @@ class SpjPenutupanController extends Controller
         AuditTrail::create([
             'user_id' => $request->user()->id,
             'modul' => 'SPJ Perjalanan Dinas',
-            'aksi' => Str::limit($aksi, 50, ''),
+            'aksi' => AuditTrail::potongAksi($aksi),
             'data_lama' => json_encode(['spj_id' => $spj->id] + $lama),
             'data_baru' => json_encode(['spj_id' => $spj->id, 'nomor' => $spj->nomor_surat, 'status' => $spj->status]),
             'waktu' => now(),

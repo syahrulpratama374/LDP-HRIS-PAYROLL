@@ -7,7 +7,6 @@ use App\Models\AuditTrail;
 use App\Models\Karyawan;
 use App\Models\MasterTarifSpj;
 use Illuminate\Http\Request;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -115,7 +114,7 @@ class MasterTarifSpjController extends Controller
         AuditTrail::create([
             'user_id' => $request->user()->id,
             'modul' => 'Master Tarif SPJ',
-            'aksi' => Str::limit($aksi, 50, ''), // kolom aksi varchar(50)
+            'aksi' => AuditTrail::potongAksi($aksi),
             'data_lama' => $lama === null ? null : json_encode($lama),
             'data_baru' => $baru === null ? null : json_encode($baru),
             'waktu' => now(),

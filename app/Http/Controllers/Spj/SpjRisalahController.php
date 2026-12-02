@@ -188,7 +188,7 @@ class SpjRisalahController extends Controller
         AuditTrail::create([
             'user_id' => $request->user()->id,
             'modul' => 'SPJ Perjalanan Dinas',
-            'aksi' => Str::limit($aksi, 50, ''),
+            'aksi' => AuditTrail::potongAksi($aksi),
             'data_lama' => null,
             'data_baru' => json_encode(['spj_id' => $spj->id] + $data),
             'waktu' => now(),

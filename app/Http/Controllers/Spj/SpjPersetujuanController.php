@@ -156,7 +156,7 @@ class SpjPersetujuanController extends Controller
         AuditTrail::create([
             'user_id' => $request->user()->id,
             'modul' => 'SPJ Perjalanan Dinas',
-            'aksi' => Str::limit($aksi, 50, ''),
+            'aksi' => AuditTrail::potongAksi($aksi),
             'data_lama' => null,
             'data_baru' => json_encode(['spj_id' => $spj->id, 'langkah' => $langkah->label_ttd, 'nomor' => $nomor]),
             'waktu' => now(),

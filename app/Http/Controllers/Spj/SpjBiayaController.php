@@ -11,7 +11,6 @@ use App\Services\Spj\OtorisasiApprovalSpj;
 use App\Services\Spj\ReimburseSpjService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 /**
@@ -140,7 +139,7 @@ class SpjBiayaController extends Controller
         AuditTrail::create([
             'user_id' => $request->user()->id,
             'modul' => 'SPJ Perjalanan Dinas',
-            'aksi' => Str::limit($aksi, 50, ''),
+            'aksi' => AuditTrail::potongAksi($aksi),
             'data_lama' => null,
             'data_baru' => json_encode([
                 'spj_biaya_id' => $biaya->id, 'spj_peserta_id' => $biaya->spj_peserta_id, 'jenis' => $biaya->jenis,

@@ -7,7 +7,6 @@ use App\Models\Karyawan;
 use App\Models\KeluargaKaryawan;
 use App\Models\User;
 use Illuminate\Support\Facades\Crypt;
-use Illuminate\Support\Str;
 
 /**
  * Satu sumber aturan tampilan data sensitif karyawan (No. KTP, NPWP, rekening, BPJS, NIK keluarga).
@@ -39,9 +38,6 @@ class DataSensitifKaryawan
     ];
 
     public const JENIS_NIK_KELUARGA = 'nik_keluarga';
-
-    /** Panjang kolom `audit_trails.aksi`. */
-    public const PANJANG_MAKS_AKSI = 50;
 
     /**
      * Satu-satunya aturan siapa yang boleh melihat data sensitif $pemilik (dipakai Gate `lihat-data-sensitif`):
@@ -98,7 +94,7 @@ class DataSensitifKaryawan
     }
 
     /**
-     * Teks kolom `audit_trails.aksi` (varchar 50; MySQL strict menolak teks lebih panjang).
+     * Teks kolom `audit_trails.aksi` (maksimal AuditTrail::PANJANG_MAKS_AKSI karakter).
      * Dipendekkan bertahap hanya bila perlu; pemilik tetap terlacak lewat karyawan_id,
      * nik_internal, dan keluarga_id di `data_baru`.
      */
@@ -110,12 +106,12 @@ class DataSensitifKaryawan
         $nik = " ({$pemilik->nik_internal})";
 
         foreach ([$awal.$milikLengkap.$nik, $awal.$nama.$nik, $awal.$nama] as $calon) {
-            if (mb_strlen($calon) <= self::PANJANG_MAKS_AKSI) {
+            if (mb_strlen($calon) <= AuditTrail::PANJANG_MAKS_AKSI) {
                 return $calon;
             }
         }
 
-        return Str::limit($awal.$nama, self::PANJANG_MAKS_AKSI - 1, '…');
+        return AuditTrail::potongAksi($awal.$nama);
     }
 
     /**
