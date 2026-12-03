@@ -168,6 +168,46 @@ class PengaturanSeeder extends Seeder
                 'keterangan' => 'Iuran BPJS dihitung dari upah penuh walau gaji diprorata (karyawan masuk/keluar tengah bulan): 1 = ya, 0 = ikut prorata. Menunggu konfirmasi Finance (Q15).',
             ],
             [
+                'kunci' => 'lembur_tarif_hari_kerja',
+                'nilai' => '60000',
+                'keterangan' => 'Tarif lembur hari kerja (Rp) per kelipatan jam di bawah (tarif tetap perusahaan).',
+            ],
+            [
+                'kunci' => 'lembur_jam_per_tarif_hari_kerja',
+                'nilai' => '5',
+                'keterangan' => 'Pembagi jam lembur hari kerja: jam / nilai ini × tarif.',
+            ],
+            [
+                'kunci' => 'lembur_tarif_libur',
+                'nilai' => '150000',
+                'keterangan' => 'Tarif lembur istirahat mingguan, libur nasional, cuti bersama (Rp).',
+            ],
+            [
+                'kunci' => 'lembur_jam_per_tarif_libur',
+                'nilai' => '8',
+                'keterangan' => 'Pembagi jam lembur hari libur.',
+            ],
+            [
+                'kunci' => 'lembur_tarif_idul_fitri',
+                'nilai' => '250000',
+                'keterangan' => 'Tarif lembur Hari Raya Idul Fitri (Rp).',
+            ],
+            [
+                'kunci' => 'lembur_jam_per_tarif_idul_fitri',
+                'nilai' => '8',
+                'keterangan' => 'Pembagi jam lembur Idul Fitri.',
+            ],
+            [
+                'kunci' => 'lembur_mulai_periode',
+                'nilai' => '',
+                'keterangan' => 'Periode payroll pertama (YYYY-MM) yang memakai tarif tetap + bayar bulan berikutnya; kosong = semua periode.',
+            ],
+            [
+                'kunci' => 'hari_kerja_reguler',
+                'nilai' => 'senin_jumat',
+                'keterangan' => 'Hari kerja karyawan reguler untuk jenis hari lembur: senin_jumat | senin_sabtu.',
+            ],
+            [
                 'kunci' => 'nama_hc_manager',
                 'nilai' => '',
                 'keterangan' => 'Nama penanda tangan "HC Manager" di slip gaji (kosong = garis tanda tangan tanpa nama).',

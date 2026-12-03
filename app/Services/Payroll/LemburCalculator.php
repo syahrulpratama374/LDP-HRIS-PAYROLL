@@ -50,6 +50,34 @@ class LemburCalculator
         return ['total' => round($total), 'jam' => $jamTotal];
     }
 
+    /**
+     * Tarif tetap perusahaan (P3, Q3): per kejadian `jam / jam_per_tarif × tarif` sesuai jenis hari, TANPA
+     * pembulatan per kejadian; total sebulan dibulatkan sekali.
+     *
+     * @param  Collection  $lemburs  pengajuan lembur (jam_mulai, jam_selesai, jenis_hari)
+     * @param  array<string, array{tarif: float, jam: float}>  $tarif  per jenis hari
+     * @return array{total: float, jam: float, rincian: array<string, array{jam: float, nominal: float}>}
+     */
+    public function hitungTarifTetap(Collection $lemburs, array $tarif): array
+    {
+        $total = 0.0;
+        $jamTotal = 0.0;
+        $rincian = [];
+
+        foreach ($lemburs as $lembur) {
+            $jam = $this->durasiJam($lembur->jam_mulai, $lembur->jam_selesai);
+            $jenis = isset($tarif[$lembur->jenis_hari]) ? $lembur->jenis_hari : JenisHariLembur::HARI_KERJA;
+            $nominal = $jam / max(1.0, $tarif[$jenis]['jam']) * $tarif[$jenis]['tarif'];
+
+            $total += $nominal;
+            $jamTotal += $jam;
+            $rincian[$jenis]['jam'] = ($rincian[$jenis]['jam'] ?? 0.0) + $jam;
+            $rincian[$jenis]['nominal'] = ($rincian[$jenis]['nominal'] ?? 0.0) + $nominal;
+        }
+
+        return ['total' => round($total), 'jam' => $jamTotal, 'rincian' => $rincian];
+    }
+
     private function upahKepmenaker(float $jam, float $upahPerJam, bool $hariLibur): float
     {
         // Pengali per jam ke-n. Hari kerja: 1,5 lalu 2. Hari libur (5 hari kerja/minggu): 2 (jam 1–8), 3 (jam 9), 4 (jam 10+).

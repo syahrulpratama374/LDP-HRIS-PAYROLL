@@ -117,6 +117,16 @@ class PengaturanController extends Controller
             'maksimal_kasbon_finance' => $nominal,
             'maksimal_kasbon_divisi' => $nominal,
             'nama_hc_manager' => ['nullable', 'string', 'max:100'],
+            'lembur_metode' => ['required', 'in:flat,kepmenaker,tarif_tetap'],
+            'tarif_lembur_per_jam' => $nominal,
+            'lembur_tarif_hari_kerja' => $nominal,
+            'lembur_tarif_libur' => $nominal,
+            'lembur_tarif_idul_fitri' => $nominal,
+            'lembur_jam_per_tarif_hari_kerja' => ['required', 'integer', 'min:1', 'max:24'],
+            'lembur_jam_per_tarif_libur' => ['required', 'integer', 'min:1', 'max:24'],
+            'lembur_jam_per_tarif_idul_fitri' => ['required', 'integer', 'min:1', 'max:24'],
+            'lembur_mulai_periode' => ['nullable', 'date_format:Y-m'],
+            'hari_kerja_reguler' => ['required', 'in:senin_jumat,senin_sabtu'],
         ]
             + array_fill_keys(array_keys(self::KUNCI_PERSEN_BPJS), ['required', 'numeric', 'decimal:0,2', 'min:0', 'max:100'])
             + array_fill_keys(array_keys(self::KUNCI_BATAS_BPJS), $nominal);
@@ -135,6 +145,16 @@ class PengaturanController extends Controller
             'maksimal_kasbon_finance' => 'limit maksimal kasbon Finance',
             'maksimal_kasbon_divisi' => 'limit maksimal kasbon Divisi',
             'nama_hc_manager' => 'nama HC Manager',
+            'lembur_metode' => 'metode lembur',
+            'tarif_lembur_per_jam' => 'tarif lembur per jam (metode flat)',
+            'lembur_tarif_hari_kerja' => 'tarif lembur hari kerja',
+            'lembur_tarif_libur' => 'tarif lembur hari libur',
+            'lembur_tarif_idul_fitri' => 'tarif lembur Idul Fitri',
+            'lembur_jam_per_tarif_hari_kerja' => 'pembagi jam hari kerja',
+            'lembur_jam_per_tarif_libur' => 'pembagi jam hari libur',
+            'lembur_jam_per_tarif_idul_fitri' => 'pembagi jam Idul Fitri',
+            'lembur_mulai_periode' => 'periode mulai tarif tetap',
+            'hari_kerja_reguler' => 'hari kerja reguler',
         ] + self::KUNCI_PERSEN_BPJS + self::KUNCI_BATAS_BPJS;
     }
 

@@ -313,6 +313,11 @@ export default function Index({ auth, riwayatLembur = [] }) {
                                             </td>
                                             <td className="px-5 py-3 text-center font-medium">
                                                 {hitungDurasi(lembur.jam_mulai, lembur.jam_selesai)}
+                                                {lembur.jenis_hari && (
+                                                    <div data-jenis-hari-karyawan={lembur.id} className="mt-0.5 text-[10px] font-normal text-gray-500">
+                                                        {{ hari_kerja: "Hari kerja", libur: "Libur", idul_fitri: "Idul Fitri" }[lembur.jenis_hari] ?? lembur.jenis_hari}
+                                                    </div>
+                                                )}
                                             </td>
                                             <td className="px-5 py-3 text-center">
                                                 <span className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${getStatusStyle(lembur.status_approval)}`}>

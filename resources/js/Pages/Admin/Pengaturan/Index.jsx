@@ -43,6 +43,16 @@ export default function Index({ auth, pengaturan }) {
             pengaturan.maksimal_kasbon_finance || "5000000",
         maksimal_kasbon_divisi: pengaturan.maksimal_kasbon_divisi || "1000000",
         nama_hc_manager: pengaturan.nama_hc_manager ?? "",
+        lembur_metode: pengaturan.lembur_metode ?? "flat",
+        tarif_lembur_per_jam: pengaturan.tarif_lembur_per_jam ?? "",
+        lembur_tarif_hari_kerja: pengaturan.lembur_tarif_hari_kerja ?? "",
+        lembur_jam_per_tarif_hari_kerja: pengaturan.lembur_jam_per_tarif_hari_kerja ?? "",
+        lembur_tarif_libur: pengaturan.lembur_tarif_libur ?? "",
+        lembur_jam_per_tarif_libur: pengaturan.lembur_jam_per_tarif_libur ?? "",
+        lembur_tarif_idul_fitri: pengaturan.lembur_tarif_idul_fitri ?? "",
+        lembur_jam_per_tarif_idul_fitri: pengaturan.lembur_jam_per_tarif_idul_fitri ?? "",
+        lembur_mulai_periode: pengaturan.lembur_mulai_periode ?? "",
+        hari_kerja_reguler: pengaturan.hari_kerja_reguler ?? "senin_jumat",
         ...Object.fromEntries(KUNCI_BPJS.map((kunci) => [kunci, pengaturan[kunci] ?? ""])),
     });
 
@@ -218,6 +228,83 @@ export default function Index({ auth, pengaturan }) {
                                     </p>
                                 </div>
                             </div>
+                        </div>
+
+                        {/* BLOK LEMBUR */}
+                        <div className="space-y-4 p-4 bg-gray-50 rounded-lg border">
+                            <h3 className="font-bold text-gray-700 border-b pb-2">Lembur</h3>
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                <div>
+                                    <InputLabel htmlFor="lembur_metode" value="Metode lembur" />
+                                    <select
+                                        id="lembur_metode"
+                                        className="mt-1 block w-full rounded-md border-gray-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                        value={data.lembur_metode}
+                                        onChange={(e) => setData("lembur_metode", e.target.value)}
+                                    >
+                                        <option value="tarif_tetap">Tarif tetap perusahaan (dibayar bulan berikutnya)</option>
+                                        <option value="flat">Flat per jam (lama)</option>
+                                        <option value="kepmenaker">Kepmenaker 102/2004 (1/173 upah)</option>
+                                    </select>
+                                    <InputError message={errors.lembur_metode} className="mt-1" />
+                                </div>
+                                <div>
+                                    <InputLabel htmlFor="lembur_mulai_periode" value="Tarif tetap berlaku mulai periode (opsional)" />
+                                    <TextInput
+                                        id="lembur_mulai_periode"
+                                        type="month"
+                                        className="mt-1 block w-full text-sm"
+                                        value={data.lembur_mulai_periode}
+                                        onChange={(e) => setData("lembur_mulai_periode", e.target.value)}
+                                    />
+                                    <p className="text-[10px] text-gray-500 mt-1">Payroll periode ini membayar lembur bulan sebelumnya. Kosong = semua periode.</p>
+                                    <InputError message={errors.lembur_mulai_periode} className="mt-1" />
+                                </div>
+                                <div>
+                                    <InputLabel htmlFor="hari_kerja_reguler" value="Hari kerja karyawan reguler (jenis hari lembur)" />
+                                    <select
+                                        id="hari_kerja_reguler"
+                                        className="mt-1 block w-full rounded-md border-gray-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                        value={data.hari_kerja_reguler}
+                                        onChange={(e) => setData("hari_kerja_reguler", e.target.value)}
+                                    >
+                                        <option value="senin_jumat">Senin–Jumat</option>
+                                        <option value="senin_sabtu">Senin–Sabtu</option>
+                                    </select>
+                                    <InputError message={errors.hari_kerja_reguler} className="mt-1" />
+                                </div>
+                                <div>
+                                    <InputLabel value="Tarif per jam metode flat (Rp)" />
+                                    <InputRupiah value={data.tarif_lembur_per_jam} onChange={(v) => setData("tarif_lembur_per_jam", v)} wrapperClassName="mt-1" className="text-sm" />
+                                    <InputError message={errors.tarif_lembur_per_jam} className="mt-1" />
+                                </div>
+                            </div>
+                            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                                {[
+                                    ["hari_kerja", "Hari kerja"],
+                                    ["libur", "Libur / istirahat mingguan / cuti bersama"],
+                                    ["idul_fitri", "Hari Raya Idul Fitri"],
+                                ].map(([jenis, label]) => (
+                                    <div key={jenis} className="space-y-2">
+                                        <p className="text-sm font-semibold text-gray-600">{label}</p>
+                                        <InputLabel value="Tarif (Rp)" />
+                                        <InputRupiah value={data[`lembur_tarif_${jenis}`]} onChange={(v) => setData(`lembur_tarif_${jenis}`, v)} wrapperClassName="mt-1" className="text-sm" />
+                                        <InputError message={errors[`lembur_tarif_${jenis}`]} className="mt-1" />
+                                        <InputLabel htmlFor={`lembur_jam_per_tarif_${jenis}`} value="per … jam" />
+                                        <TextInput
+                                            id={`lembur_jam_per_tarif_${jenis}`}
+                                            type="number"
+                                            min="1"
+                                            max="24"
+                                            className="mt-1 block w-full text-sm"
+                                            value={data[`lembur_jam_per_tarif_${jenis}`]}
+                                            onChange={(e) => setData(`lembur_jam_per_tarif_${jenis}`, e.target.value)}
+                                        />
+                                        <InputError message={errors[`lembur_jam_per_tarif_${jenis}`]} className="mt-1" />
+                                    </div>
+                                ))}
+                            </div>
+                            <p className="text-[11px] text-gray-500">Uang lembur per kejadian = jam ÷ pembagi × tarif, tanpa pembulatan per kejadian; total sebulan dibulatkan.</p>
                         </div>
 
                         {/* BLOK BPJS */}

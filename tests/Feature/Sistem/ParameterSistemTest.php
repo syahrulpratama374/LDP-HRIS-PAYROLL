@@ -30,6 +30,12 @@ class ParameterSistemTest extends KeuanganTestCase
         'bpjs_jkk_perusahaan' => '0.24', 'bpjs_jkm_perusahaan' => '0.3',
         'bpjs_batas_upah_jp' => '10547400', 'bpjs_batas_upah_kes' => '12000000',
         'nama_hc_manager' => '',
+        // Lembur (tahap B)
+        'lembur_metode' => 'flat', 'tarif_lembur_per_jam' => '25000',
+        'lembur_tarif_hari_kerja' => '60000', 'lembur_jam_per_tarif_hari_kerja' => '5',
+        'lembur_tarif_libur' => '150000', 'lembur_jam_per_tarif_libur' => '8',
+        'lembur_tarif_idul_fitri' => '250000', 'lembur_jam_per_tarif_idul_fitri' => '8',
+        'lembur_mulai_periode' => '', 'hari_kerja_reguler' => 'senin_jumat',
     ];
 
     private User $admin;
@@ -142,6 +148,12 @@ class ParameterSistemTest extends KeuanganTestCase
             'persen BPJS bukan angka' => ['bpjs_kes_karyawan', 'satu'],
             'batas upah negatif' => ['bpjs_batas_upah_jp', '-1'],
             'batas upah pecahan' => ['bpjs_batas_upah_kes', '12000000.5'],
+            'metode lembur tidak dikenal' => ['lembur_metode', 'borongan'],
+            'pembagi jam lembur nol' => ['lembur_jam_per_tarif_libur', '0'],
+            'pembagi jam lembur lebih dari 24' => ['lembur_jam_per_tarif_hari_kerja', '25'],
+            'tarif lembur negatif' => ['lembur_tarif_idul_fitri', '-1'],
+            'periode mulai bukan bulan' => ['lembur_mulai_periode', '2026-13'],
+            'hari kerja reguler tidak dikenal' => ['hari_kerja_reguler', 'senin_minggu'],
         ];
     }
 
@@ -178,6 +190,15 @@ class ParameterSistemTest extends KeuanganTestCase
 
         $this->assertSame('3.7', $this->nilai('bpjs_jht_perusahaan'));
         $this->assertSame(0, DB::table('audit_trails')->count());
+    }
+
+    public function test_metode_lembur_tarif_tetap_dan_periode_mulai_disimpan(): void
+    {
+        $this->simpan($this->payload(['lembur_metode' => 'tarif_tetap', 'lembur_mulai_periode' => '2027-01']))
+            ->assertSessionHas('success', 'Parameter sistem berhasil diperbarui (2 perubahan).');
+
+        $this->assertSame('tarif_tetap', $this->nilai('lembur_metode'));
+        $this->assertSame('2027-01', $this->nilai('lembur_mulai_periode'));
     }
 
     public function test_pesan_koordinat_menjelaskan_format(): void

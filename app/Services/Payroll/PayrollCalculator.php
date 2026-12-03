@@ -31,6 +31,7 @@ class PayrollCalculator
         private BpjsCalculator $bpjs,
         private LemburCalculator $lembur,
         private PotonganAbsensiCalculator $potonganAbsensi,
+        private JenisHariLembur $jenisHari,
     ) {}
 
     /** @return array{diproses: int, dilewati: int, peringatan: string[]} */
@@ -40,11 +41,16 @@ class PayrollCalculator
         $akhir = $awal->copy()->endOfMonth();
         $cfg = $this->muatPengaturan();
         $metodeLembur = Pengaturan::teks('lembur_metode', 'flat');
+        // Tarif tetap perusahaan berlaku mulai periode lembur_mulai_periode (YYYY-MM; kosong = semua periode).
+        // Sebelum itu (atau metode lain) perilaku lama: lembur bulan yang sama dengan periode payroll.
+        $mulaiTarifTetap = trim(Pengaturan::teks('lembur_mulai_periode', ''));
+        $tarifTetap = $metodeLembur === 'tarif_tetap'
+            && ($mulaiTarifTetap === '' || sprintf('%04d-%02d', $tahun, $bulan) >= $mulaiTarifTetap);
         // 'master' (bawaan): Master Potongan Absensi, hanya aturan aktif. 'lama': rumus sebelum 3 Des 2026.
         $sumberPotongan = Pengaturan::teks('potongan_absensi_sumber', 'master');
         $aturanPotongan = $sumberPotongan === 'lama' ? collect() : MasterPotonganAbsensi::where('is_aktif', true)->get();
 
-        return DB::transaction(function () use ($bulan, $tahun, $awal, $akhir, $cfg, $metodeLembur, $sumberPotongan, $aturanPotongan) {
+        return DB::transaction(function () use ($bulan, $tahun, $awal, $akhir, $cfg, $metodeLembur, $sumberPotongan, $aturanPotongan, $tarifTetap, $mulaiTarifTetap) {
             // Aktif, atau non-aktif dengan tanggal non-aktif di periode ini (gaji bulan terakhir diprorata)
             $karyawans = Karyawan::with(['jabatan', 'golongan', 'ptkp'])
                 ->where(fn ($q) => $q->where('status_aktif', true)
@@ -59,6 +65,7 @@ class PayrollCalculator
             $idDraft = $payrollAda->where('status', 'Draft')->pluck('id');
             CicilanPinjaman::whereIn('payroll_id', $idDraft)->where('status_bayar', 'Belum Lunas')->update(['payroll_id' => null]);
             PengajuanSpj::whereIn('payroll_id', $idDraft)->update(['payroll_id' => null]);
+            PengajuanLembur::whereIn('payroll_id', $idDraft)->update(['payroll_id' => null]);
             DetailPayroll::whereIn('payroll_id', $idDraft)->delete();
 
             // ---- Muat data periode sekali ----
@@ -67,8 +74,19 @@ class PayrollCalculator
                 ->where(fn ($q) => $q->whereNull('effective_date_end')->orWhere('effective_date_end', '>=', $akhir->toDateString()))
                 ->orderBy('effective_date_start')->get()->groupBy('karyawan_id');
 
-            $lemburs = PengajuanLembur::whereIn('karyawan_id', $ids)->where('status_approval', 'Disetujui')
-                ->whereBetween('tanggal', [$awal->toDateString(), $akhir->toDateString()])->get()->groupBy('karyawan_id');
+            if ($tarifTetap) {
+                // Lembur dibayar di gaji bulan berikutnya (P3): yang belum dibayar, bertanggal s.d. akhir bulan
+                // sebelumnya; yang telat disetujui ikut payroll berikutnya (Q11). Batas bawah = bulan sebelum
+                // periode mulai, agar lembur yang sudah dibayar aturan lama tidak terambil lagi.
+                $lemburs = PengajuanLembur::with('karyawan.departemen')->whereIn('karyawan_id', $ids)
+                    ->where('status_approval', 'Disetujui')->whereNull('payroll_id')
+                    ->whereDate('tanggal', '<=', $awal->copy()->subDay()->toDateString())
+                    ->when($mulaiTarifTetap !== '', fn ($q) => $q->whereDate('tanggal', '>=', Carbon::createFromFormat('Y-m-d', $mulaiTarifTetap.'-01')->subMonthNoOverflow()->toDateString()))
+                    ->get()->groupBy('karyawan_id');
+            } else {
+                $lemburs = PengajuanLembur::whereIn('karyawan_id', $ids)->where('status_approval', 'Disetujui')
+                    ->whereBetween('tanggal', [$awal->toDateString(), $akhir->toDateString()])->get()->groupBy('karyawan_id');
+            }
             $hariLibur = HariLibur::whereBetween('tanggal', [$awal->toDateString(), $akhir->toDateString()])
                 ->pluck('tanggal')->mapWithKeys(fn ($t) => [Carbon::parse($t)->toDateString() => true])->all();
 
@@ -160,7 +178,25 @@ class PayrollCalculator
                 }
 
                 // ---- Pemasukan variabel ----
-                $hasilLembur = $this->lembur->hitung($lemburs[$k->id] ?? collect(), $upahTetap, $metodeLembur, $cfg['tarif_lembur_per_jam'], $hariLibur);
+                $lemburKaryawan = $lemburs[$k->id] ?? collect();
+                if ($tarifTetap) {
+                    // Jenis hari kosong (data sebelum kolom ada) ditentukan saat ini juga, tidak disimpan
+                    foreach ($lemburKaryawan as $l) {
+                        $l->jenis_hari ??= $this->jenisHari->tentukan($l->karyawan, $l->tanggal);
+                    }
+                    $hasilLembur = $this->lembur->hitungTarifTetap($lemburKaryawan, [
+                        JenisHariLembur::HARI_KERJA => ['tarif' => $cfg['lembur_tarif_hari_kerja'], 'jam' => $cfg['lembur_jam_per_tarif_hari_kerja']],
+                        JenisHariLembur::LIBUR => ['tarif' => $cfg['lembur_tarif_libur'], 'jam' => $cfg['lembur_jam_per_tarif_libur']],
+                        JenisHariLembur::IDUL_FITRI => ['tarif' => $cfg['lembur_tarif_idul_fitri'], 'jam' => $cfg['lembur_jam_per_tarif_idul_fitri']],
+                    ]);
+                } else {
+                    $hasilLembur = $this->lembur->hitung($lemburKaryawan, $upahTetap, $metodeLembur, $cfg['tarif_lembur_per_jam'], $hariLibur);
+                }
+                // Tandai lembur yang dibayar payroll ini (juga aturan lama) agar tidak dibayar lagi saat
+                // beralih ke tarif tetap yang membayar lembur bulan sebelumnya.
+                if ($lemburKaryawan->isNotEmpty()) {
+                    PengajuanLembur::whereIn('id', $lemburKaryawan->pluck('id'))->update(['payroll_id' => $payroll->id]);
+                }
                 if ($hasilLembur['total'] > 0) {
                     $pemasukan += $hasilLembur['total'];
                     $brutoPajak += $hasilLembur['total'];
@@ -330,6 +366,9 @@ class PayrollCalculator
             'biaya_jabatan_persen' => 5, 'biaya_jabatan_maks_tahunan' => 6000000,
             'jam_kerja_per_hari' => 8,
             'bpjs_dasar_penuh_saat_prorata' => 1,
+            'lembur_tarif_hari_kerja' => 60000, 'lembur_jam_per_tarif_hari_kerja' => 5,
+            'lembur_tarif_libur' => 150000, 'lembur_jam_per_tarif_libur' => 8,
+            'lembur_tarif_idul_fitri' => 250000, 'lembur_jam_per_tarif_idul_fitri' => 8,
         ];
         $tersimpan = Pengaturan::whereIn('kunci', array_keys($default))->pluck('nilai', 'kunci');
 
