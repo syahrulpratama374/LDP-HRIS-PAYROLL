@@ -28,7 +28,7 @@ export default function Edit({
         nama_posisi: karyawan.nama_posisi || "",
         golongan_id: karyawan.golongan_id || "",
         ptkp_id: karyawan.ptkp_id || "",
-        jenis_kelamin: karyawan.jenis_kelamin || "Laki-laki",
+        jenis_kelamin: karyawan.jenis_kelamin || "", // #61: opsional; jangan isi diam-diam
         alamat_ktp: karyawan.alamat_ktp || "",
         alamat_domisili: karyawan.alamat_domisili || "",
         nama_kontak_darurat: karyawan.nama_kontak_darurat || "",

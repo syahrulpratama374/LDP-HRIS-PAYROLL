@@ -472,7 +472,7 @@ export default function FormKaryawan({
                                 autoComplete="off"
                             />
                         </Field>
-                        <Field name="jenis_kelamin" label="Jenis Kelamin" wajib error={errors.jenis_kelamin}>
+                        <Field name="jenis_kelamin" label="Jenis Kelamin" wajib={!isEdit} error={errors.jenis_kelamin}>
                             <select {...props("jenis_kelamin")} className={kelasPilih("jenis_kelamin")}>
                                 {pilihanKosong("jenis kelamin")}
                                 <option value="Laki-laki">Laki-laki</option>
@@ -529,7 +529,7 @@ export default function FormKaryawan({
                         </Field>
                     </div>
                     <div className="mt-4 grid grid-cols-1 gap-x-5 gap-y-4 md:grid-cols-2">
-                        <Field name="alamat_ktp" label="Alamat Sesuai KTP" wajib error={errors.alamat_ktp}>
+                        <Field name="alamat_ktp" label="Alamat Sesuai KTP" wajib={!isEdit} error={errors.alamat_ktp}>
                             <textarea
                                 {...props("alamat_ktp")}
                                 rows={3}
@@ -540,7 +540,6 @@ export default function FormKaryawan({
                         <Field
                             name="alamat_domisili"
                             label="Alamat Domisili"
-                            wajib={isEdit}
                             error={errors.alamat_domisili}
                             bantuan={isEdit ? null : "Kosongkan bila sama dengan alamat KTP."}
                         >
@@ -601,7 +600,7 @@ export default function FormKaryawan({
                         <Field
                             name="nama_kontak_darurat"
                             label="Nama Kontak Darurat"
-                            wajib
+                            wajib={!isEdit}
                             error={errors.nama_kontak_darurat}
                             bantuan="Keluarga/kerabat yang bisa dihubungi saat keadaan darurat."
                         >
@@ -610,7 +609,7 @@ export default function FormKaryawan({
                         <Field
                             name="no_telp_darurat"
                             label="No. Telepon Darurat"
-                            wajib
+                            wajib={!isEdit}
                             error={errors.no_telp_darurat}
                             bantuan="Mis. 6281234567890."
                         >
