@@ -10,22 +10,25 @@ class SuratKeluar extends Model
 {
     use HasFactory;
 
-        protected $fillable = [
-            'uuid',
-            'template_id',
-            'unit_penerbit_id',
-            'karyawan_id',
-            'nomor_surat',
-            'status',
-            'status_approval',
-            'qr_code_token',
-            'tanggal_terbit',
-            'file_pdf',
-            'created_by',
-            'isi_surat_final',
-            'catatan_revisi',
-            'alasan_batal',
-        ];
+    protected $fillable = [
+        'uuid',
+        'template_id',
+        'unit_penerbit_id',
+        'karyawan_id',
+        'nomor_surat',
+        'status',
+        'status_approval',
+        'qr_code_token',
+        'tanggal_terbit',
+        'file_pdf',
+        'created_by',
+        'isi_surat_final',
+        'catatan_revisi',
+        'alasan_batal',
+    ];
+
+    /** Token verifikasi tidak dikirim ke browser; QR dibentuk di server saat PDF dibuat. */
+    protected $hidden = ['uuid', 'qr_code_token'];
 
     // Otomatis generate UUID acak saat draf surat pertama kali dibuat
     protected static function boot()
@@ -61,12 +64,13 @@ class SuratKeluar extends Model
     {
         return $this->hasMany(LampiranSuratKeluar::class, 'surat_keluar_id');
     }
+
     // Relasi ke Transaksi Approval Aktual
     public function approvals()
     {
         return $this->hasMany(ApprovalSuratKeluar::class, 'surat_keluar_id')->orderBy('urutan_langkah', 'asc');
     }
-    
+
     // Tambahkan relasi ini di SuratKeluar.php
     public function pembuat()
     {

@@ -381,19 +381,67 @@ class SuratKeluarController extends Controller
         return ['required', Rule::exists('unit_penerbit_surats', 'id')->where('is_active', true)];
     }
 
-    public function verifikasi($uuid)
+    /**
+     * Halaman publik dari QR di PDF. Hanya token QR (diterbitkan saat surat terbit) yang diterima;
+     * uuid draf tidak. Data dikirim seminimal mungkin: tanpa isi surat, data karyawan tujuan,
+     * akun penyetuju, maupun alasan pembatalan.
+     */
+    public function verifikasi(Request $request, string $token)
     {
-        $surat = SuratKeluar::with(['template', 'karyawan.jabatan', 'approvals.jabatan', 'approvals.userAktual'])
-            ->where('qr_code_token', $uuid)
-            ->orWhere('uuid', $uuid)
-            ->firstOrFail();
+        $surat = SuratKeluar::with(['template:id,nama_template', 'approvals.jabatan:id,nama_jabatan',
+            'approvals.userAktual.karyawan.jabatan:id,nama_jabatan'])
+            ->where('qr_code_token', $token)
+            ->whereNotNull('nomor_surat')
+            ->whereIn('status', ['Terbit', 'Batal'])
+            ->first();
 
-        $layout = PengaturanSuratLayout::where('is_active', true)->first();
+        $kerangka = $this->kerangkaHalamanPublik();
 
-        return Inertia::render('Persuratan/Verifikasi', [
-            'surat' => $surat,
-            'layout' => $layout,
+        // Satu halaman yang sama untuk token salah, uuid, maupun surat belum terbit:
+        // pemindai tidak bisa membedakan surat yang ada dari yang tidak ada.
+        if (! $surat) {
+            return Inertia::render('Persuratan/VerifikasiTidakValid', $kerangka)
+                ->toResponse($request)
+                ->setStatusCode(404);
+        }
+
+        return Inertia::render('Persuratan/Verifikasi', $kerangka + [
+            'surat' => [
+                'nomor_surat' => $surat->nomor_surat,
+                // Tabel surat belum punya kolom perihal; nama jenis surat dipakai sebagai perihal
+                'perihal' => $surat->template?->nama_template,
+                'tanggal_terbit' => $surat->tanggal_terbit,
+                'status' => $surat->status,
+            ],
+            'penandatangan' => $surat->approvals
+                ->where('status', 'Disetujui')
+                ->map(fn (ApprovalSuratKeluar $a) => [
+                    'label' => $a->label_ttd,
+                    'nama' => $a->userAktual?->karyawan?->nama_lengkap ?? $a->userAktual?->name,
+                    'jabatan' => $a->userAktual?->karyawan?->jabatan?->nama_jabatan ?? $a->jabatan?->nama_jabatan,
+                    'waktu' => $a->waktu_approval,
+                ])->values(),
         ]);
+    }
+
+    /**
+     * Data kop dan waktu verifikasi untuk halaman publik (dipakai halaman sah maupun tidak valid).
+     *
+     * @return array{perusahaan: array{nama: ?string, slogan: ?string, logo: ?string}, diverifikasi_pada: string}
+     */
+    private function kerangkaHalamanPublik(): array
+    {
+        $layout = PengaturanSuratLayout::where('is_active', true)->first();
+        $logo = $layout?->logo_header_path;
+
+        return [
+            'perusahaan' => [
+                'nama' => $layout?->nama_perusahaan,
+                'slogan' => $layout?->slogan,
+                'logo' => $logo && Storage::disk('public')->exists($logo) ? Storage::disk('public')->url($logo) : null,
+            ],
+            'diverifikasi_pada' => now()->format('Y-m-d H:i:s'),
+        ];
     }
 
     public function unduhPdf($id)

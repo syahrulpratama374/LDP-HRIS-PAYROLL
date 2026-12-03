@@ -1,149 +1,104 @@
-import React from "react";
-import { Head } from "@inertiajs/react";
+import KerangkaVerifikasiPublik, {
+    formatWaktuWib,
+} from "@/Components/Persuratan/KerangkaVerifikasiPublik";
+import { BadgeCheck, CircleX, Info, PenLine } from "lucide-react";
 
-export default function Verifikasi({ surat, layout }) {
+function Butir({ label, children }) {
     return (
-        <div className="min-h-screen bg-slate-100 py-12 px-4 sm:px-6 lg:px-8 font-sans">
-            <Head title={`Verifikasi Surat #${surat.nomor_surat}`} />
-
-            <div className="max-w-3xl mx-auto bg-white rounded-2xl shadow-xl overflow-hidden border border-slate-200">
-                {/* HEADER VALIDASI */}
-                <div className="bg-emerald-600 p-6 text-white text-center relative">
-                    <div className="inline-flex items-center justify-center w-16 h-16 bg-white text-emerald-600 rounded-full shadow-lg mb-3">
-                        <svg
-                            className="w-10 h-10"
-                            fill="none"
-                            stroke="currentColor"
-                            viewBox="0 0 24 24"
-                        >
-                            <path
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                strokeWidth="2.5"
-                                d="M5 13l4 4L19 7"
-                            />
-                        </svg>
-                    </div>
-                    <h1 className="text-xl font-extrabold tracking-wide uppercase">
-                        Dokumen Resmi Terverifikasi
-                    </h1>
-                    <p className="text-emerald-100 text-xs mt-1">
-                        Sistem Validasi Forensik E-Persuratan PT Lintas Data
-                        Prima
-                    </p>
-                </div>
-
-                <div className="p-6 sm:p-8 space-y-6 text-sm text-slate-700">
-                    {/* METADATA PERUSAHAAN */}
-                    <div className="border-b pb-4 text-center">
-                        <h2 className="font-bold text-base text-slate-900 uppercase">
-                            {layout?.nama_perusahaan || "PT. LINTAS DATA PRIMA"}
-                        </h2>
-                        <p className="text-xs text-slate-500">
-                            {layout?.slogan ||
-                                "Telecommunication & IT Managed Services"}
-                        </p>
-                    </div>
-
-                    {/* DETAIL SURAT */}
-                    <div className="bg-slate-50 rounded-xl p-4 border border-slate-200 grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div>
-                            <p className="text-xs text-slate-400 font-semibold uppercase">
-                                Nomor Surat Resmi
-                            </p>
-                            <p className="font-mono font-bold text-indigo-700 text-sm mt-0.5">
-                                {surat.nomor_surat}
-                            </p>
-                        </div>
-                        <div>
-                            <p className="text-xs text-slate-400 font-semibold uppercase">
-                                Jenis / Nama Template
-                            </p>
-                            <p className="font-semibold text-slate-800 text-sm mt-0.5">
-                                {surat.template?.nama_template}
-                            </p>
-                        </div>
-                        <div>
-                            <p className="text-xs text-slate-400 font-semibold uppercase">
-                                Penerima / Karyawan
-                            </p>
-                            <p className="font-semibold text-slate-800 text-sm mt-0.5">
-                                {surat.karyawan?.nama_lengkap} (
-                                {surat.karyawan?.nik_internal})
-                            </p>
-                        </div>
-                        <div>
-                            <p className="text-xs text-slate-400 font-semibold uppercase">
-                                Tanggal Penerbitan
-                            </p>
-                            <p className="font-semibold text-slate-800 text-sm mt-0.5">
-                                {surat.tanggal_terbit
-                                    ? new Date(
-                                          surat.tanggal_terbit,
-                                      ).toLocaleDateString("id-ID", {
-                                          day: "numeric",
-                                          month: "long",
-                                          year: "numeric",
-                                      })
-                                    : "-"}
-                            </p>
-                        </div>
-                    </div>
-
-                    {/* RIWAYAT PENANDATANGAN */}
-                    <div>
-                        <h3 className="font-bold text-slate-800 mb-3 text-xs uppercase tracking-wider">
-                            Daftar Pejabat Penandatangan Sah
-                        </h3>
-                        <div className="space-y-2">
-                            {surat.approvals && surat.approvals.length > 0 ? (
-                                surat.approvals.map((appr) => (
-                                    <div
-                                        key={appr.id}
-                                        className="flex justify-between items-center bg-emerald-50/60 p-3 rounded-lg border border-emerald-100"
-                                    >
-                                        <div>
-                                            <p className="font-bold text-slate-800 text-xs">
-                                                {appr.label_ttd}
-                                            </p>
-                                            <p className="text-xs text-emerald-800 font-medium">
-                                                {appr.user_aktual?.name || "-"}
-                                            </p>
-                                            <p className="text-[10px] text-slate-400">
-                                                {appr.jabatan?.nama_jabatan}
-                                            </p>
-                                        </div>
-                                        <div className="text-right">
-                                            <span className="inline-block bg-emerald-600 text-white text-[10px] px-2 py-0.5 rounded font-bold">
-                                                VALIDATED
-                                            </span>
-                                            {appr.waktu_approval && (
-                                                <p className="text-[10px] text-slate-400 mt-1">
-                                                    {new Date(
-                                                        appr.waktu_approval,
-                                                    ).toLocaleDateString(
-                                                        "id-ID",
-                                                    )}
-                                                </p>
-                                            )}
-                                        </div>
-                                    </div>
-                                ))
-                            ) : (
-                                <p className="text-xs text-slate-400 italic">
-                                    Disetujui secara otomatis oleh sistem.
-                                </p>
-                            )}
-                        </div>
-                    </div>
-
-                    <div className="border-t pt-4 text-center text-[11px] text-slate-400">
-                        Dokumen ini diterbitkan secara elektronik oleh HRIS PT
-                        Lintas Data Prima dan dinyatakan sah tanpa memerlukan
-                        stempel basah manual.
-                    </div>
-                </div>
-            </div>
+        <div>
+            <dt className="text-[11px] font-semibold uppercase tracking-wider text-gray-400">
+                {label}
+            </dt>
+            <dd className="mt-1 text-sm font-semibold text-[#2A164E]">{children}</dd>
         </div>
+    );
+}
+
+export default function Verifikasi({ surat, penandatangan, perusahaan, diverifikasi_pada }) {
+    const sah = surat.status === "Terbit";
+    const Ikon = sah ? BadgeCheck : CircleX;
+
+    return (
+        <KerangkaVerifikasiPublik
+            judulTab={`Verifikasi Surat ${surat.nomor_surat}`}
+            perusahaan={perusahaan}
+            diverifikasiPada={diverifikasi_pada}
+        >
+            <div className="flex flex-col items-center gap-3 text-center">
+                <div
+                    className={`flex h-14 w-14 items-center justify-center rounded-2xl ${sah ? "bg-emerald-50 text-emerald-600" : "bg-red-50 text-red-600"}`}
+                >
+                    <Ikon className="h-8 w-8" strokeWidth={1.75} />
+                </div>
+                <span
+                    className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-bold tracking-wider ${sah ? "bg-emerald-100 text-emerald-800" : "bg-red-100 text-red-800"}`}
+                >
+                    {sah ? "SAH / TERBIT" : "DIBATALKAN"}
+                </span>
+                <h1 className="text-lg font-bold text-[#2A164E] sm:text-xl">
+                    Hasil Verifikasi Surat
+                </h1>
+                <p className="max-w-md text-sm text-gray-500">
+                    {sah
+                        ? "Surat ini tercatat resmi terbit di sistem E-Persuratan."
+                        : "Surat ini pernah terbit, tetapi telah dibatalkan dan tidak berlaku lagi."}
+                </p>
+            </div>
+
+            <dl className="mt-6 grid grid-cols-1 gap-4 rounded-xl border border-gray-200 bg-gray-50 p-4 sm:grid-cols-2">
+                <Butir label="Nomor Surat">
+                    <span className="break-all font-mono">{surat.nomor_surat}</span>
+                </Butir>
+                <Butir label="Perihal">{surat.perihal || "-"}</Butir>
+                <Butir label="Tanggal Terbit">
+                    {formatWaktuWib(surat.tanggal_terbit, false)}
+                </Butir>
+                <Butir label="Status">
+                    <span className={sah ? "text-emerald-700" : "text-red-700"}>
+                        {sah ? "Sah / Terbit" : "Dibatalkan"}
+                    </span>
+                </Butir>
+            </dl>
+
+            <h2 className="mt-6 text-xs font-bold uppercase tracking-wider text-[#2A164E]">
+                Pejabat Penandatangan
+            </h2>
+            <ul className="mt-3 space-y-2">
+                {penandatangan.length > 0 ? (
+                    penandatangan.map((ttd, i) => (
+                        <li
+                            key={i}
+                            className="flex items-start gap-3 rounded-xl border border-gray-200 p-3"
+                        >
+                            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#2A164E]/5 text-[#2A164E]">
+                                <PenLine className="h-4 w-4" />
+                            </div>
+                            <div className="min-w-0 flex-1">
+                                <p className="text-xs text-gray-500">{ttd.label}</p>
+                                <p className="text-sm font-semibold text-[#2A164E]">
+                                    {ttd.nama || "-"}
+                                </p>
+                                <p className="text-xs text-gray-500">{ttd.jabatan}</p>
+                                <p className="mt-1 text-[11px] text-gray-400">
+                                    Disetujui {formatWaktuWib(ttd.waktu)}
+                                </p>
+                            </div>
+                        </li>
+                    ))
+                ) : (
+                    <li className="text-xs italic text-gray-400">
+                        Tidak ada data penandatangan.
+                    </li>
+                )}
+            </ul>
+
+            <div className="mt-6 flex gap-2 rounded-xl border border-[#F3B817]/40 bg-[#F3B817]/10 px-4 py-3 text-xs text-gray-700">
+                <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#2A164E]" />
+                <p>
+                    Cocokkan nomor dan penandatangan dengan dokumen yang Anda
+                    terima. Isi surat tidak ditampilkan di halaman ini.
+                </p>
+            </div>
+        </KerangkaVerifikasiPublik>
     );
 }
