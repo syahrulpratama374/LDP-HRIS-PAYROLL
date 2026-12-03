@@ -116,6 +116,7 @@ class PengaturanController extends Controller
             'batas_approval_finance' => $nominal,
             'maksimal_kasbon_finance' => $nominal,
             'maksimal_kasbon_divisi' => $nominal,
+            'nama_hc_manager' => ['nullable', 'string', 'max:100'],
         ]
             + array_fill_keys(array_keys(self::KUNCI_PERSEN_BPJS), ['required', 'numeric', 'decimal:0,2', 'min:0', 'max:100'])
             + array_fill_keys(array_keys(self::KUNCI_BATAS_BPJS), $nominal);
@@ -133,6 +134,7 @@ class PengaturanController extends Controller
             'batas_approval_finance' => 'batas approval Finance',
             'maksimal_kasbon_finance' => 'limit maksimal kasbon Finance',
             'maksimal_kasbon_divisi' => 'limit maksimal kasbon Divisi',
+            'nama_hc_manager' => 'nama HC Manager',
         ] + self::KUNCI_PERSEN_BPJS + self::KUNCI_BATAS_BPJS;
     }
 

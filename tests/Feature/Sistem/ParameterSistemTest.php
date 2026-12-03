@@ -29,6 +29,7 @@ class ParameterSistemTest extends KeuanganTestCase
         'bpjs_jht_perusahaan' => '3.7', 'bpjs_jp_perusahaan' => '2', 'bpjs_kes_perusahaan' => '4',
         'bpjs_jkk_perusahaan' => '0.24', 'bpjs_jkm_perusahaan' => '0.3',
         'bpjs_batas_upah_jp' => '10547400', 'bpjs_batas_upah_kes' => '12000000',
+        'nama_hc_manager' => '',
     ];
 
     private User $admin;
@@ -198,6 +199,7 @@ class ParameterSistemTest extends KeuanganTestCase
         $this->assertEquals($cadanganDivisi, $this->nilai('maksimal_kasbon_divisi'));
         $this->assertSame('60', $this->nilai('buka_absen_menit'), 'Sama dengan cadangan AbsensiController');
         $this->assertSame('12', $this->nilai('hak_cuti_default'), 'Sama dengan cadangan PengajuanCutiController');
+        $this->assertSame('', $this->nilai('nama_hc_manager'), 'Kosong = garis tanda tangan tanpa nama');
         $this->assertSame('5000', $this->nilai('radius_absensi'), 'Nilai yang sudah ada tidak ditimpa');
     }
 

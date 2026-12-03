@@ -42,6 +42,7 @@ export default function Index({ auth, pengaturan }) {
         maksimal_kasbon_finance:
             pengaturan.maksimal_kasbon_finance || "5000000",
         maksimal_kasbon_divisi: pengaturan.maksimal_kasbon_divisi || "1000000",
+        nama_hc_manager: pengaturan.nama_hc_manager ?? "",
         ...Object.fromEntries(KUNCI_BPJS.map((kunci) => [kunci, pengaturan[kunci] ?? ""])),
     });
 
@@ -189,6 +190,19 @@ export default function Index({ auth, pengaturan }) {
                                     <p className="text-[10px] text-gray-500 mt-1">Belum dibaca sistem; akan diputuskan bersama alur approval Direktur.</p>
                                     <InputRupiah value={data.batas_approval_finance} onChange={(v) => setData("batas_approval_finance", v)} wrapperClassName="mt-1" className="text-sm" />
                                     <InputError message={errors.batas_approval_finance} className="mt-1" />
+                                </div>
+                                <div>
+                                    <InputLabel htmlFor="nama_hc_manager" value="Nama HC Manager (tanda tangan slip gaji)" />
+                                    <TextInput
+                                        id="nama_hc_manager"
+                                        type="text"
+                                        maxLength={100}
+                                        className="mt-1 block w-full text-sm"
+                                        value={data.nama_hc_manager}
+                                        onChange={(e) => setData("nama_hc_manager", e.target.value)}
+                                    />
+                                    <p className="text-[10px] text-gray-500 mt-1">Kosongkan bila slip ditandatangani basah tanpa nama tercetak.</p>
+                                    <InputError message={errors.nama_hc_manager} className="mt-1" />
                                 </div>
                                 <div>
                                     <InputLabel value="Jatah Cuti Tahunan Default (Hari)" />

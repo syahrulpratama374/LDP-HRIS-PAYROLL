@@ -153,6 +153,11 @@ class PengaturanSeeder extends Seeder
                 'keterangan' => 'Jatah hak cuti tahunan default untuk karyawan (diatur di halaman Cuti Default & Hari Libur).',
             ],
             [
+                'kunci' => 'nama_hc_manager',
+                'nilai' => '',
+                'keterangan' => 'Nama penanda tangan "HC Manager" di slip gaji (kosong = garis tanda tangan tanpa nama).',
+            ],
+            [
                 'kunci' => 'buka_absen_menit',
                 'nilai' => '60',
                 'keterangan' => 'Clock-in karyawan shift dibuka sekian menit sebelum jam masuk shift.',

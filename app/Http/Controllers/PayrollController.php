@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use App\Models\AuditTrail;
 use App\Services\Payroll\PayrollCalculator;
+use App\Services\Payroll\SusunanSlipGaji;
 use App\Services\Payroll\PayrollFinalizer;
 
 class PayrollController extends Controller
@@ -158,7 +159,7 @@ class PayrollController extends Controller
             ->findOrFail($id);
         $this->authorizeSlip($request, $payroll);
 
-        $pdf = Pdf::loadView('pdf.slip_gaji', ['payroll' => $payroll]);
+        $pdf = Pdf::loadView('pdf.slip_gaji', ['slip' => app(SusunanSlipGaji::class)->susun($payroll)]);
         
         $namaFile = 'Slip_Gaji_' . str_replace(' ', '_', $payroll->karyawan->nama_lengkap) . '_' . $payroll->periode_bulan . '_' . $payroll->periode_tahun . '.pdf';
 
