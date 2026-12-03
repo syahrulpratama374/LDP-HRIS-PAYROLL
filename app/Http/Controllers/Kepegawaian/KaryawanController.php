@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Kepegawaian;
 
 use App\Http\Controllers\Controller;
 use App\Models\Aset;
+use App\Models\AuditTrail;
 use App\Models\Departemen;
 use App\Models\DokumenKaryawan;
 use App\Models\Golongan;
@@ -555,6 +556,8 @@ class KaryawanController extends Controller
 
     public function updateGaji(Request $request, $id)
     {
+        $karyawan = Karyawan::findOrFail($id);
+
         $request->validate([
             'nominal_gaji_pokok' => 'required|numeric|min:0',
             'effective_date_start' => 'required|date',
@@ -562,20 +565,32 @@ class KaryawanController extends Controller
 
         DB::beginTransaction();
         try {
-            $riwayatAktif = RiwayatGaji::where('karyawan_id', $id)
+            $riwayatAktif = RiwayatGaji::where('karyawan_id', $karyawan->id)
                 ->whereNull('effective_date_end')
                 ->orderBy('effective_date_start', 'desc')
                 ->first();
 
+            $dataLama = null;
             if ($riwayatAktif) {
                 $tanggalTutup = Carbon::parse($request->effective_date_start)->subDay()->toDateString();
+                $dataLama = [
+                    'nominal_gaji_pokok' => $this->formatNominal($riwayatAktif->nominal_gaji_pokok),
+                    'effective_date_start' => Carbon::parse($riwayatAktif->effective_date_start)->toDateString(),
+                    'effective_date_end' => $tanggalTutup,
+                ];
                 $riwayatAktif->update(['effective_date_end' => $tanggalTutup]);
             }
 
-            RiwayatGaji::create([
-                'karyawan_id' => $id,
+            $baru = RiwayatGaji::create([
+                'karyawan_id' => $karyawan->id,
                 'nominal_gaji_pokok' => $request->nominal_gaji_pokok,
                 'effective_date_start' => $request->effective_date_start,
+            ]);
+
+            $this->catatAuditGaji($request, $karyawan, $dataLama, [
+                'riwayat_gaji_id' => $baru->id,
+                'nominal_gaji_pokok' => $this->formatNominal($request->nominal_gaji_pokok),
+                'effective_date_start' => Carbon::parse($request->effective_date_start)->toDateString(),
             ]);
 
             DB::commit();
@@ -586,6 +601,32 @@ class KaryawanController extends Controller
 
             return back()->withErrors(['error' => 'Gagal memperbarui gaji: '.$e->getMessage()]);
         }
+    }
+
+    /**
+     * Catat perubahan gaji ke Audit Trail. Nominal hanya disimpan di data_lama/data_baru (halaman Audit Trail
+     * hanya untuk Admin); teks aksi tidak memuat angka agar tidak terbaca di tempat lain.
+     *
+     * @param  array<string, string>|null  $lama
+     * @param  array<string, int|string>  $baru
+     */
+    private function catatAuditGaji(Request $request, Karyawan $karyawan, ?array $lama, array $baru): void
+    {
+        $json = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES;
+
+        AuditTrail::create([
+            'user_id' => $request->user()->id,
+            'modul' => 'Gaji Karyawan',
+            'aksi' => AuditTrail::potongAksi("Ubah Gaji Pokok: {$karyawan->nama_lengkap} ({$karyawan->nik_internal})"),
+            'data_lama' => $lama === null ? null : json_encode($lama, $json),
+            'data_baru' => json_encode($baru, $json),
+            'waktu' => now(),
+        ]);
+    }
+
+    private function formatNominal(mixed $nominal): string
+    {
+        return number_format((float) $nominal, 2, '.', '');
     }
 
     public function updateJabatan(Request $request, $id)
