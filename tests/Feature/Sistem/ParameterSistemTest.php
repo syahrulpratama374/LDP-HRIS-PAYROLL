@@ -24,6 +24,11 @@ class ParameterSistemTest extends KeuanganTestCase
         'buka_absen_menit' => '60',
         'batas_approval_finance' => '5000000',
         'default_cuti_tahunan' => '12', // kunci lama, tidak lagi ada di form
+        // BPJS: nilai di DB lokal sebelum disesuaikan dengan file perusahaan
+        'bpjs_jht_karyawan' => '2', 'bpjs_jp_karyawan' => '1', 'bpjs_kes_karyawan' => '1',
+        'bpjs_jht_perusahaan' => '3.7', 'bpjs_jp_perusahaan' => '2', 'bpjs_kes_perusahaan' => '4',
+        'bpjs_jkk_perusahaan' => '0.24', 'bpjs_jkm_perusahaan' => '0.3',
+        'bpjs_batas_upah_jp' => '10547400', 'bpjs_batas_upah_kes' => '12000000',
     ];
 
     private User $admin;
@@ -130,6 +135,12 @@ class ParameterSistemTest extends KeuanganTestCase
             'nominal negatif' => ['batas_approval_finance', '-1'],
             'nominal bukan angka' => ['maksimal_kasbon_finance', 'lima juta'],
             'koordinat kosong' => ['koordinat_kantor', ''],
+            'persen BPJS lebih dari 100' => ['bpjs_jkk_perusahaan', '101'],
+            'persen BPJS negatif' => ['bpjs_jp_perusahaan', '-0.5'],
+            'persen BPJS tiga desimal' => ['bpjs_jkk_perusahaan', '0.545'],
+            'persen BPJS bukan angka' => ['bpjs_kes_karyawan', 'satu'],
+            'batas upah negatif' => ['bpjs_batas_upah_jp', '-1'],
+            'batas upah pecahan' => ['bpjs_batas_upah_kes', '12000000.5'],
         ];
     }
 
@@ -141,6 +152,30 @@ class ParameterSistemTest extends KeuanganTestCase
 
         $this->assertSame(self::AWAL['radius_absensi'], $this->nilai('radius_absensi'));
         $this->assertSame(self::AWAL['koordinat_kantor'], $this->nilai('koordinat_kantor'));
+        $this->assertSame(0, DB::table('audit_trails')->count());
+    }
+
+    public function test_tarif_bpjs_sesuai_file_perusahaan_disimpan_dan_dicatat(): void
+    {
+        $this->simpan($this->payload([
+            'bpjs_jkk_perusahaan' => '0.54', 'bpjs_jp_perusahaan' => '0', 'bpjs_batas_upah_jp' => '9559600',
+        ]))->assertSessionHas('success', 'Parameter sistem berhasil diperbarui (3 perubahan).');
+
+        $this->assertSame('0.54', $this->nilai('bpjs_jkk_perusahaan'));
+        $this->assertSame('0', $this->nilai('bpjs_jp_perusahaan'));
+        $this->assertSame('9559600', $this->nilai('bpjs_batas_upah_jp'));
+        $this->assertSame(
+            ['bpjs_jp_perusahaan' => '2', 'bpjs_jkk_perusahaan' => '0.24', 'bpjs_batas_upah_jp' => '10547400'],
+            json_decode(DB::table('audit_trails')->sole()->data_lama, true)
+        );
+    }
+
+    public function test_penulisan_persen_yang_setara_tidak_dianggap_perubahan(): void
+    {
+        $this->simpan($this->payload(['bpjs_jht_perusahaan' => '3.70', 'bpjs_jkm_perusahaan' => '0.30']))
+            ->assertSessionHas('success', 'Tidak ada parameter yang berubah.');
+
+        $this->assertSame('3.7', $this->nilai('bpjs_jht_perusahaan'));
         $this->assertSame(0, DB::table('audit_trails')->count());
     }
 

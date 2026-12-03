@@ -16,6 +16,24 @@ class PengaturanController extends Controller
 {
     public const MODUL_AUDIT = 'Parameter Sistem';
 
+    /** Tarif iuran BPJS (persen dari upah); dibaca PayrollCalculator::muatPengaturan. */
+    public const KUNCI_PERSEN_BPJS = [
+        'bpjs_jht_karyawan' => 'iuran JHT karyawan',
+        'bpjs_jp_karyawan' => 'iuran JP karyawan',
+        'bpjs_kes_karyawan' => 'iuran BPJS Kesehatan karyawan',
+        'bpjs_jht_perusahaan' => 'iuran JHT perusahaan',
+        'bpjs_jp_perusahaan' => 'iuran JP perusahaan',
+        'bpjs_kes_perusahaan' => 'iuran BPJS Kesehatan perusahaan',
+        'bpjs_jkk_perusahaan' => 'iuran JKK perusahaan',
+        'bpjs_jkm_perusahaan' => 'iuran JKM perusahaan',
+    ];
+
+    /** Batas atas upah (Rp) untuk iuran BPJS. */
+    public const KUNCI_BATAS_BPJS = [
+        'bpjs_batas_upah_jp' => 'batas upah JP',
+        'bpjs_batas_upah_kes' => 'batas upah BPJS Kesehatan',
+    ];
+
     public function index(): Response
     {
         $pengaturan = Pengaturan::all()->keyBy('kunci')->map(function ($item) {
@@ -43,7 +61,7 @@ class PengaturanController extends Controller
         $belumAda = [];
 
         foreach ($data as $kunci => $nilai) {
-            $nilai = trim((string) $nilai);
+            $nilai = $this->normalkan($kunci, $nilai);
 
             if (! $tersimpan->has($kunci)) {
                 $belumAda[] = $kunci;
@@ -98,7 +116,9 @@ class PengaturanController extends Controller
             'batas_approval_finance' => $nominal,
             'maksimal_kasbon_finance' => $nominal,
             'maksimal_kasbon_divisi' => $nominal,
-        ];
+        ]
+            + array_fill_keys(array_keys(self::KUNCI_PERSEN_BPJS), ['required', 'numeric', 'decimal:0,2', 'min:0', 'max:100'])
+            + array_fill_keys(array_keys(self::KUNCI_BATAS_BPJS), $nominal);
     }
 
     /** @return array<string, string> */
@@ -113,7 +133,15 @@ class PengaturanController extends Controller
             'batas_approval_finance' => 'batas approval Finance',
             'maksimal_kasbon_finance' => 'limit maksimal kasbon Finance',
             'maksimal_kasbon_divisi' => 'limit maksimal kasbon Divisi',
-        ];
+        ] + self::KUNCI_PERSEN_BPJS + self::KUNCI_BATAS_BPJS;
+    }
+
+    /** Persen BPJS disimpan tanpa nol berlebih ("3.70" → "3.7") agar penulisan setara tidak tercatat sebagai perubahan. */
+    private function normalkan(string $kunci, mixed $nilai): string
+    {
+        $nilai = trim((string) $nilai);
+
+        return array_key_exists($kunci, self::KUNCI_PERSEN_BPJS) ? (string) (float) $nilai : $nilai;
     }
 
     /**

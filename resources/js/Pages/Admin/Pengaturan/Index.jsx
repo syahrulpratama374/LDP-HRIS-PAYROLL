@@ -7,6 +7,28 @@ import TextInput from "@/Components/TextInput";
 import PrimaryButton from "@/Components/PrimaryButton";
 import InputError from "@/Components/InputError";
 
+const BPJS_PERSEN = [
+    ["Karyawan (dipotong dari gaji)", [
+        ["bpjs_jht_karyawan", "JHT"],
+        ["bpjs_jp_karyawan", "JP"],
+        ["bpjs_kes_karyawan", "BPJS Kesehatan"],
+    ]],
+    ["Perusahaan (tidak memotong gaji)", [
+        ["bpjs_jht_perusahaan", "JHT"],
+        ["bpjs_jp_perusahaan", "JP (0 = tidak dihitung)"],
+        ["bpjs_kes_perusahaan", "BPJS Kesehatan"],
+        ["bpjs_jkk_perusahaan", "JKK"],
+        ["bpjs_jkm_perusahaan", "JKM"],
+    ]],
+];
+
+const BPJS_BATAS = [
+    ["bpjs_batas_upah_jp", "Batas Upah JP (Rp)"],
+    ["bpjs_batas_upah_kes", "Batas Upah BPJS Kesehatan (Rp)"],
+];
+
+const KUNCI_BPJS = [...BPJS_PERSEN.flatMap(([, daftar]) => daftar.map(([kunci]) => kunci)), ...BPJS_BATAS.map(([kunci]) => kunci)];
+
 export default function Index({ auth, pengaturan }) {
     const { flash } = usePage().props;
 
@@ -20,6 +42,7 @@ export default function Index({ auth, pengaturan }) {
         maksimal_kasbon_finance:
             pengaturan.maksimal_kasbon_finance || "5000000",
         maksimal_kasbon_divisi: pengaturan.maksimal_kasbon_divisi || "1000000",
+        ...Object.fromEntries(KUNCI_BPJS.map((kunci) => [kunci, pengaturan[kunci] ?? ""])),
     });
 
     const handleSubmit = (e) => {
@@ -180,6 +203,48 @@ export default function Index({ auth, pengaturan }) {
                                         .
                                     </p>
                                 </div>
+                            </div>
+                        </div>
+
+                        {/* BLOK BPJS */}
+                        <div className="space-y-4 p-4 bg-gray-50 rounded-lg border">
+                            <h3 className="font-bold text-gray-700 border-b pb-2">
+                                Iuran BPJS
+                            </h3>
+                            <p className="text-[11px] text-gray-500">
+                                Persen dari upah (maks. 2 angka di belakang titik, contoh 0.54). Iuran JP dan BPJS Kesehatan dihitung dari upah setinggi-tingginya batas upah.
+                            </p>
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                {BPJS_PERSEN.map(([judul, daftar]) => (
+                                    <div key={judul} className="space-y-3">
+                                        <p className="text-sm font-semibold text-gray-600">{judul}</p>
+                                        {daftar.map(([kunci, label]) => (
+                                            <div key={kunci}>
+                                                <InputLabel htmlFor={kunci} value={`${label} (%)`} />
+                                                <TextInput
+                                                    id={kunci}
+                                                    type="number"
+                                                    min="0"
+                                                    max="100"
+                                                    step="0.01"
+                                                    className="mt-1 block w-full text-sm"
+                                                    value={data[kunci]}
+                                                    onChange={(e) => setData(kunci, e.target.value)}
+                                                />
+                                                <InputError message={errors[kunci]} className="mt-1" />
+                                            </div>
+                                        ))}
+                                    </div>
+                                ))}
+                            </div>
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                {BPJS_BATAS.map(([kunci, label]) => (
+                                    <div key={kunci}>
+                                        <InputLabel value={label} />
+                                        <InputRupiah value={data[kunci]} onChange={(v) => setData(kunci, v)} wrapperClassName="mt-1" className="text-sm" />
+                                        <InputError message={errors[kunci]} className="mt-1" />
+                                    </div>
+                                ))}
                             </div>
                         </div>
 
