@@ -107,6 +107,7 @@ class AutoAlphaTest extends KeuanganTestCase
         $this->alpha('2026-01-13');
         $this->assertSame(2, DB::table('absensis')->where('karyawan_id', $kid)->where('status', 'Alpha')->count());
 
+        DB::table('pengaturans')->insert(['kunci' => 'potongan_absensi_sumber', 'nilai' => 'lama', 'created_at' => now(), 'updated_at' => now()]); // rumus potongan sebelum Master Potongan Absensi
         $this->actingAs($admin)->post(route('admin.payroll.generate'), ['periode_bulan' => 1, 'periode_tahun' => 2026])
             ->assertSessionHasNoErrors();
 

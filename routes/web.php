@@ -212,6 +212,11 @@ Route::middleware(['auth', 'verified', 'dynamic.role'])->group(function () {
         Route::get('/pengaturan', [PengaturanController::class, 'index'])->name('admin.pengaturan.index');
         Route::post('/pengaturan', [PengaturanController::class, 'store'])->name('admin.pengaturan.store');
 
+        // Master Potongan Absensi (menu role 1 & 3); tanpa hapus, aturan dinonaktifkan
+        Route::get('/potongan-absensi', [\App\Http\Controllers\MasterData\MasterPotonganAbsensiController::class, 'index'])->name('admin.potongan-absensi.index');
+        Route::post('/potongan-absensi', [\App\Http\Controllers\MasterData\MasterPotonganAbsensiController::class, 'store'])->name('admin.potongan-absensi.store');
+        Route::put('/potongan-absensi/{potongan}', [\App\Http\Controllers\MasterData\MasterPotonganAbsensiController::class, 'update'])->whereNumber('potongan')->name('admin.potongan-absensi.update');
+
         Route::get('/audit-trails', [AuditTrailController::class, 'index'])->name('admin.audit.index');
 
         // Notifikasi WhatsApp (status, riwayat, pesan uji). Hak akses lewat menu admin.whatsapp.index

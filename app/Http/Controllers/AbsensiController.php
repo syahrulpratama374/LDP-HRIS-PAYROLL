@@ -346,6 +346,7 @@ class AbsensiController extends Controller
 
             $status = 'Hadir';
             $catatan = $namaShift;
+            $menitTerlambat = null;
 
             if ($sedangSPJ) {
                 $status = 'Dinas Luar';
@@ -354,6 +355,7 @@ class AbsensiController extends Controller
                 $status = 'Terlambat';
                 $selisih = (int) round($batasWaktuMasuk->diffInMinutes($waktuSekarang));
                 $catatan .= " | Terlambat {$selisih} menit";
+                $menitTerlambat = $selisih; // menit sesudah batas toleransi, sama dengan angka di catatan
             }
 
             $pathFoto = $this->simpanFoto($fotoBiner, $waktuSekarang);
@@ -366,6 +368,8 @@ class AbsensiController extends Controller
                     'koordinat_masuk' => $request->koordinat,
                     'foto_masuk_path' => $pathFoto,
                     'status' => $status,
+                    'menit_terlambat' => $menitTerlambat,
+                    'toleransi_menit' => $toleransiMenit, // agar "dihitung dari jam masuk" = menit_terlambat + toleransi
                     'catatan' => $catatan,
                 ]);
             } catch (UniqueConstraintViolationException) {

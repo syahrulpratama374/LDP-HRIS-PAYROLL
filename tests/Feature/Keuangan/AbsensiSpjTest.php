@@ -139,6 +139,7 @@ class AbsensiSpjTest extends KeuanganTestCase
         $this->assertNull($this->absen($dinas, '2026-01-10'));
 
         // Payroll: Dinas Luar tidak dipotong, Alpha dipotong (8.800.000 / 22 = 400.000)
+        DB::table('pengaturans')->insert(['kunci' => 'potongan_absensi_sumber', 'nilai' => 'lama', 'created_at' => now(), 'updated_at' => now()]); // rumus potongan sebelum Master Potongan Absensi
         $admin = $this->buatUser(1)[0];
         $this->actingAs($admin)->post(route('admin.payroll.generate'), ['periode_bulan' => 1, 'periode_tahun' => 2026])
             ->assertSessionHasNoErrors();

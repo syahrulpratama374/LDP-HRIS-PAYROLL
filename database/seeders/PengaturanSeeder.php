@@ -153,6 +153,16 @@ class PengaturanSeeder extends Seeder
                 'keterangan' => 'Jatah hak cuti tahunan default untuk karyawan (diatur di halaman Cuti Default & Hari Libur).',
             ],
             [
+                'kunci' => 'potongan_absensi_sumber',
+                'nilai' => 'master',
+                'keterangan' => 'Sumber potongan absensi payroll: master (Master Potongan Absensi, hanya aturan aktif) | lama (rumus sebelum 3 Des 2026).',
+            ],
+            [
+                'kunci' => 'jam_kerja_per_hari',
+                'nilai' => '8',
+                'keterangan' => 'Jam kerja per hari; gaji per jam = gaji harian / nilai ini (potongan absensi per jam/menit).',
+            ],
+            [
                 'kunci' => 'nama_hc_manager',
                 'nilai' => '',
                 'keterangan' => 'Nama penanda tangan "HC Manager" di slip gaji (kosong = garis tanda tangan tanpa nama).',

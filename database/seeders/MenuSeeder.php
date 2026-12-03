@@ -99,6 +99,7 @@ class MenuSeeder extends Seeder
             ['parent_id' => $masterDataGroup, 'title' => 'Master Tarif SPJ', 'route_name' => 'tarif-spj.index', 'order' => 9],
             // Rekap nota penginapan vs tarif; role dibatasi controller (Admin, HC, Finance)
             ['parent_id' => $masterDataGroup, 'title' => 'Rekap Selisih SPJ', 'route_name' => 'spj.rekap-selisih', 'order' => 10],
+            ['parent_id' => $masterDataGroup, 'title' => 'Master Potongan Absensi', 'route_name' => 'admin.potongan-absensi.index', 'order' => 11],
         ];
         foreach ($subMaster as $m) DB::table('menus')->insert(array_merge($m, ['created_at' => now(), 'updated_at' => now()]));
 
@@ -149,7 +150,7 @@ class MenuSeeder extends Seeder
                 'karyawan.index', 'absensi.index', 'jadwal-shift.index', 'pengumuman.index', 'admin.sp.index',
                 'departemen.index', 'jabatan.index', 'golongan.index', 'shift.index', 'master-cuti.index', 'hc.cuti.index',
                 'template.index', 'layout.index', 'admin.ticket.index', 'admin.aset.index', 'tarif-spj.index',
-                'spj.rekap-selisih',
+                'spj.rekap-selisih', 'admin.potongan-absensi.index',
             ]),
             // Finance: ESS + kasbon + payroll + master komponen/PTKP/TER
             4 => array_merge($ess, [

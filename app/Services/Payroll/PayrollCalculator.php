@@ -9,11 +9,12 @@ use App\Models\HariLibur;
 use App\Models\Karyawan;
 use App\Models\KomponenPayrollKaryawan;
 use App\Models\MasterKomponenPayroll;
+use App\Models\MasterPotonganAbsensi;
 use App\Models\Payroll;
 use App\Models\PengajuanLembur;
 use App\Models\PengajuanSpj;
-use App\Models\PenilaianKinerja;
 use App\Models\Pengaturan;
+use App\Models\PenilaianKinerja;
 use App\Models\RiwayatGaji;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -29,6 +30,7 @@ class PayrollCalculator
         private Pph21TerCalculator $pph,
         private BpjsCalculator $bpjs,
         private LemburCalculator $lembur,
+        private PotonganAbsensiCalculator $potonganAbsensi,
     ) {}
 
     /** @return array{diproses: int, dilewati: int, peringatan: string[]} */
@@ -38,8 +40,11 @@ class PayrollCalculator
         $akhir = $awal->copy()->endOfMonth();
         $cfg = $this->muatPengaturan();
         $metodeLembur = Pengaturan::teks('lembur_metode', 'flat');
+        // 'master' (bawaan): Master Potongan Absensi, hanya aturan aktif. 'lama': rumus sebelum 3 Des 2026.
+        $sumberPotongan = Pengaturan::teks('potongan_absensi_sumber', 'master');
+        $aturanPotongan = $sumberPotongan === 'lama' ? collect() : MasterPotonganAbsensi::where('is_aktif', true)->get();
 
-        return DB::transaction(function () use ($bulan, $tahun, $awal, $akhir, $cfg, $metodeLembur) {
+        return DB::transaction(function () use ($bulan, $tahun, $awal, $akhir, $cfg, $metodeLembur, $sumberPotongan, $aturanPotongan) {
             $karyawans = Karyawan::with(['jabatan', 'golongan', 'ptkp'])
                 ->where('status_aktif', true)
                 ->where(fn ($q) => $q->whereNull('tgl_bergabung')->orWhere('tgl_bergabung', '<=', $akhir->toDateString()))
@@ -74,7 +79,7 @@ class PayrollCalculator
 
             $absensi = Absensi::whereIn('karyawan_id', $ids)->whereIn('status', ['Alpha', 'Terlambat'])
                 ->whereBetween('tanggal', [$awal->toDateString(), $akhir->toDateString()])
-                ->select('karyawan_id', 'status', DB::raw('count(*) as jml'))->groupBy('karyawan_id', 'status')->get()
+                ->get(['karyawan_id', 'status', 'menit_terlambat', 'toleransi_menit'])
                 ->groupBy('karyawan_id');
 
             $cicilans = CicilanPinjaman::with('pinjaman')
@@ -104,11 +109,13 @@ class PayrollCalculator
                 ]);
                 if ($payroll->exists && $payroll->status !== 'Draft') {
                     $dilewati++;
+
                     continue;
                 }
                 $payroll->save();
 
                 $baris = [];
+                $warnAbsen = null;
                 $tambah = function (string $nama, string $jenis, float $nominal, ?string $kode = null) use (&$baris, $idKomponen) {
                     $baris[] = [
                         'komponen_id' => $kode ? ($idKomponen[$kode] ?? null) : null,
@@ -125,11 +132,11 @@ class PayrollCalculator
 
                 $pemasukan = $gajiPokok + $tunjanganJabatan;
                 $brutoPajak = $gajiPokok + $tunjanganJabatan;
-                $label = $faktor < 1 ? ' (prorata ' . round($faktor * 100) . '%)' : '';
+                $label = $faktor < 1 ? ' (prorata '.round($faktor * 100).'%)' : '';
 
-                $tambah('Gaji Pokok' . $label, 'Pemasukan', $gajiPokok, 'GP');
+                $tambah('Gaji Pokok'.$label, 'Pemasukan', $gajiPokok, 'GP');
                 if ($tunjanganJabatan > 0) {
-                    $tambah('Tunjangan Jabatan' . $label, 'Pemasukan', $tunjanganJabatan, 'TJ');
+                    $tambah('Tunjangan Jabatan'.$label, 'Pemasukan', $tunjanganJabatan, 'TJ');
                 }
 
                 $potonganKomponen = 0.0;
@@ -155,7 +162,7 @@ class PayrollCalculator
                 if ($hasilLembur['total'] > 0) {
                     $pemasukan += $hasilLembur['total'];
                     $brutoPajak += $hasilLembur['total'];
-                    $tambah('Uang Lembur (' . rtrim(rtrim(number_format($hasilLembur['jam'], 2, ',', ''), '0'), ',') . ' jam)', 'Pemasukan', $hasilLembur['total'], 'LBR');
+                    $tambah('Uang Lembur ('.rtrim(rtrim(number_format($hasilLembur['jam'], 2, ',', ''), '0'), ',').' jam)', 'Pemasukan', $hasilLembur['total'], 'LBR');
                 }
 
                 $spjKaryawan = $spjs[$k->id] ?? collect();
@@ -171,19 +178,29 @@ class PayrollCalculator
                     $bonus = round($gajiPokok * $cfg['kpi_bonus_persen'] / 100);
                     $pemasukan += $bonus;
                     $brutoPajak += $bonus;
-                    $tambah('Bonus Kinerja (Skor: ' . $kpi->skor_kpi . ')', 'Pemasukan', $bonus, 'BONUS-KPI');
+                    $tambah('Bonus Kinerja (Skor: '.$kpi->skor_kpi.')', 'Pemasukan', $bonus, 'BONUS-KPI');
                 }
 
                 // ---- Potongan ----
                 $potongan = $potonganKomponen;
 
                 $absenKaryawan = $absensi[$k->id] ?? collect();
-                $jmlAlpha = (int) ($absenKaryawan->firstWhere('status', 'Alpha')->jml ?? 0);
-                $jmlTelat = (int) ($absenKaryawan->firstWhere('status', 'Terlambat')->jml ?? 0);
-                $potonganAbsen = round($jmlAlpha * ($gajiPenuh / max(1, $cfg['hari_kerja_sebulan'])) + $jmlTelat * $cfg['denda_terlambat']);
-                if ($potonganAbsen > 0) {
-                    $potongan += $potonganAbsen;
-                    $tambah("Potongan Absensi ($jmlAlpha Alpha, $jmlTelat Telat)", 'Potongan', $potonganAbsen, 'POT-ABSEN');
+                if ($sumberPotongan === 'lama') {
+                    $barisPotongan = $this->potonganAbsensiLama($absenKaryawan, $gajiPenuh, $cfg);
+                } else {
+                    $hasilPotongan = $this->potonganAbsensi->hitung(
+                        $aturanPotongan, $absenKaryawan,
+                        ['gaji_tetap' => $gajiPenuh + $tunjanganPenuh, 'ttt' => 0.0], // TTT ada setelah tahap A
+                        $awal->daysInMonth, $cfg['jam_kerja_per_hari'],
+                    );
+                    $barisPotongan = $hasilPotongan['baris'];
+                    if ($hasilPotongan['peringatan'] !== []) {
+                        $warnAbsen = implode(' ', $hasilPotongan['peringatan']);
+                    }
+                }
+                foreach ($barisPotongan as $b) {
+                    $potongan += $b['nominal'];
+                    $tambah($b['label'], 'Potongan', $b['nominal'], 'POT-ABSEN');
                 }
 
                 $cicilanKaryawan = $cicilans[$k->id] ?? collect();
@@ -197,13 +214,13 @@ class PayrollCalculator
                 $iuran = $this->bpjs->hitung($upahTetap, $cfg);
                 $brutoPajak += $iuran['premi_bruto'];
                 $potongan += $iuran['total_karyawan'];
-                $tambah('Iuran BPJS JHT (' . $this->angka($cfg['bpjs_jht_karyawan']) . '%)', 'Potongan', $iuran['jht'], 'BPJS-JHT');
-                $tambah('Iuran BPJS JP (' . $this->angka($cfg['bpjs_jp_karyawan']) . '%)', 'Potongan', $iuran['jp'], 'BPJS-JP');
-                $tambah('Iuran BPJS Kesehatan (' . $this->angka($cfg['bpjs_kes_karyawan']) . '%)', 'Potongan', $iuran['kes'], 'BPJS-KS');
+                $tambah('Iuran BPJS JHT ('.$this->angka($cfg['bpjs_jht_karyawan']).'%)', 'Potongan', $iuran['jht'], 'BPJS-JHT');
+                $tambah('Iuran BPJS JP ('.$this->angka($cfg['bpjs_jp_karyawan']).'%)', 'Potongan', $iuran['jp'], 'BPJS-JP');
+                $tambah('Iuran BPJS Kesehatan ('.$this->angka($cfg['bpjs_kes_karyawan']).'%)', 'Potongan', $iuran['kes'], 'BPJS-KS');
 
                 // ---- PPh 21 ----
                 $kategori = $this->pph->kategori($k->ptkp->kategori_ter ?? null, $k->ptkp->kode_ptkp ?? null);
-                $warn = null;
+                $warn = $warnAbsen ?? null;
                 if ($bulan === 12) {
                     $lalu = $sebelumnya[$k->id] ?? null;
                     $hasil = $this->pph->hitungDesember(
@@ -215,19 +232,19 @@ class PayrollCalculator
                         $cfg['biaya_jabatan_persen'],
                         $cfg['biaya_jabatan_maks_tahunan'],
                     );
-                    $warn = $hasil['peringatan'];
+                    $warn = trim(($warn ? $warn.' ' : '').($hasil['peringatan'] ?? '')) ?: null;
                 } else {
                     $hasil = $this->pph->hitungBulanan($kategori, $brutoPajak);
                 }
                 if ($hasil['pph'] > 0) {
                     $potongan += $hasil['pph'];
-                    $tambah('PPh 21 (' . $hasil['rincian']['metode'] . ')', 'Potongan', $hasil['pph'], 'PPH21');
+                    $tambah('PPh 21 ('.$hasil['rincian']['metode'].')', 'Potongan', $hasil['pph'], 'PPH21');
                 }
 
                 // ---- Ringkasan ----
                 $bersih = $pemasukan - $potongan;
                 if ($bersih < 0) {
-                    $warn = trim(($warn ? $warn . ' ' : '') . 'Gaji bersih negatif; periksa potongan.');
+                    $warn = trim(($warn ? $warn.' ' : '').'Gaji bersih negatif; periksa potongan.');
                 }
                 if ($warn) {
                     $peringatan[] = "{$k->nama_lengkap}: {$warn}";
@@ -257,10 +274,27 @@ class PayrollCalculator
         });
     }
 
+    /**
+     * Rumus potongan absensi sebelum Master Potongan Absensi (dipertahankan, dipakai bila
+     * pengaturan potongan_absensi_sumber = 'lama'): nAlpha × gaji pokok penuh / hari_kerja_sebulan + nTerlambat × denda_terlambat.
+     *
+     * @return array<int, array{label: string, nominal: float}>
+     */
+    private function potonganAbsensiLama($absenKaryawan, float $gajiPenuh, array $cfg): array
+    {
+        $jmlAlpha = $absenKaryawan->where('status', 'Alpha')->count();
+        $jmlTelat = $absenKaryawan->where('status', 'Terlambat')->count();
+        $potonganAbsen = round($jmlAlpha * ($gajiPenuh / max(1, $cfg['hari_kerja_sebulan'])) + $jmlTelat * $cfg['denda_terlambat']);
+
+        return $potonganAbsen > 0
+            ? [['label' => "Potongan Absensi ($jmlAlpha Alpha, $jmlTelat Telat)", 'nominal' => (float) $potonganAbsen]]
+            : [];
+    }
+
     /** Porsi hari kerja bagi karyawan yang bergabung di tengah bulan periode ini (hari kalender). */
     private function faktorProrata($tglBergabung, Carbon $awalBulan): float
     {
-        if (!$tglBergabung) {
+        if (! $tglBergabung) {
             return 1.0;
         }
         $masuk = Carbon::parse($tglBergabung)->startOfDay();
@@ -288,6 +322,7 @@ class PayrollCalculator
             'bpjs_jkk_perusahaan' => 0.24, 'bpjs_jkm_perusahaan' => 0.3,
             'bpjs_batas_upah_jp' => 10547400, 'bpjs_batas_upah_kes' => 12000000,
             'biaya_jabatan_persen' => 5, 'biaya_jabatan_maks_tahunan' => 6000000,
+            'jam_kerja_per_hari' => 8,
         ];
         $tersimpan = Pengaturan::whereIn('kunci', array_keys($default))->pluck('nilai', 'kunci');
 

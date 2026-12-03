@@ -31,6 +31,8 @@ class Absensi extends Model
         'koordinat_keluar',
         'foto_keluar_path',
         'status',
+        'menit_terlambat',
+        'toleransi_menit',
         'catatan',
     ];
 
