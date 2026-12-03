@@ -1,6 +1,6 @@
 import React from "react";
 import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout";
-import { Head, useForm, usePage } from "@inertiajs/react";
+import { Head, Link, useForm, usePage } from "@inertiajs/react";
 import InputRupiah from "@/Components/InputRupiah";
 import InputLabel from "@/Components/InputLabel";
 import TextInput from "@/Components/TextInput";
@@ -20,7 +20,6 @@ export default function Index({ auth, pengaturan }) {
         maksimal_kasbon_finance:
             pengaturan.maksimal_kasbon_finance || "5000000",
         maksimal_kasbon_divisi: pengaturan.maksimal_kasbon_divisi || "1000000",
-        default_cuti_tahunan: pengaturan.default_cuti_tahunan || "",
     });
 
     const handleSubmit = (e) => {
@@ -170,18 +169,16 @@ export default function Index({ auth, pengaturan }) {
                                 </div>
                                 <div>
                                     <InputLabel value="Jatah Cuti Tahunan Default (Hari)" />
-                                    <TextInput
-                                        type="number"
-                                        className="mt-1 block w-full text-sm"
-                                        value={data.default_cuti_tahunan}
-                                        onChange={(e) =>
-                                            setData(
-                                                "default_cuti_tahunan",
-                                                e.target.value,
-                                            )
-                                        }
-                                    />
-                                    <InputError message={errors.default_cuti_tahunan} className="mt-1" />
+                                    <p className="mt-1 text-sm text-gray-600">
+                                        Diatur oleh HC di halaman{" "}
+                                        <Link
+                                            href={route("hc.cuti.index")}
+                                            className="font-semibold text-indigo-600 underline hover:text-indigo-800"
+                                        >
+                                            Cuti Default &amp; Hari Libur
+                                        </Link>
+                                        .
+                                    </p>
                                 </div>
                             </div>
                         </div>

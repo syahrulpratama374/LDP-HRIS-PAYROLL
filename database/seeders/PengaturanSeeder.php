@@ -148,6 +148,11 @@ class PengaturanSeeder extends Seeder
                 'keterangan' => 'Plafon nominal kasbon jenis Divisi per karyawan (Rp).',
             ],
             [
+                'kunci' => 'hak_cuti_default',
+                'nilai' => '12',
+                'keterangan' => 'Jatah hak cuti tahunan default untuk karyawan (diatur di halaman Cuti Default & Hari Libur).',
+            ],
+            [
                 'kunci' => 'buka_absen_menit',
                 'nilai' => '60',
                 'keterangan' => 'Clock-in karyawan shift dibuka sekian menit sebelum jam masuk shift.',

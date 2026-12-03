@@ -23,7 +23,7 @@ class ParameterSistemTest extends KeuanganTestCase
         'toleransi_keterlambatan' => '15',
         'buka_absen_menit' => '60',
         'batas_approval_finance' => '5000000',
-        'default_cuti_tahunan' => '12',
+        'default_cuti_tahunan' => '12', // kunci lama, tidak lagi ada di form
     ];
 
     private User $admin;
@@ -101,11 +101,12 @@ class ParameterSistemTest extends KeuanganTestCase
     {
         $jumlahAwal = DB::table('pengaturans')->count();
 
-        $this->simpan($this->payload(['denda_terlambat' => '1', 'kunci_baru_sembarang' => 'x']))->assertSessionHasNoErrors();
+        $this->simpan($this->payload(['denda_terlambat' => '1', 'kunci_baru_sembarang' => 'x', 'default_cuti_tahunan' => '20']))->assertSessionHasNoErrors();
 
         $this->assertSame($jumlahAwal, DB::table('pengaturans')->count());
         $this->assertNull($this->nilai('denda_terlambat'));
         $this->assertNull($this->nilai('kunci_baru_sembarang'));
+        $this->assertSame('12', $this->nilai('default_cuti_tahunan'), 'Jatah cuti diatur di halaman Cuti, bukan di sini');
     }
 
     /** @return array<string, array{0: string, 1: string}> */
@@ -128,7 +129,6 @@ class ParameterSistemTest extends KeuanganTestCase
             'buka absen lebih dari 4 jam' => ['buka_absen_menit', '241'],
             'nominal negatif' => ['batas_approval_finance', '-1'],
             'nominal bukan angka' => ['maksimal_kasbon_finance', 'lima juta'],
-            'cuti lebih dari setahun' => ['default_cuti_tahunan', '366'],
             'koordinat kosong' => ['koordinat_kantor', ''],
         ];
     }
@@ -162,6 +162,7 @@ class ParameterSistemTest extends KeuanganTestCase
         $this->assertEquals($cadanganFinance, $this->nilai('maksimal_kasbon_finance'));
         $this->assertEquals($cadanganDivisi, $this->nilai('maksimal_kasbon_divisi'));
         $this->assertSame('60', $this->nilai('buka_absen_menit'), 'Sama dengan cadangan AbsensiController');
+        $this->assertSame('12', $this->nilai('hak_cuti_default'), 'Sama dengan cadangan PengajuanCutiController');
         $this->assertSame('5000', $this->nilai('radius_absensi'), 'Nilai yang sudah ada tidak ditimpa');
     }
 

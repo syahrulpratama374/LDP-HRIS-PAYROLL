@@ -28,7 +28,9 @@ class PengaturanController extends Controller
     }
 
     /**
-     * Simpan parameter dari form. Hanya kunci yang dikenal form ini (lihat aturan()) dan sudah ada di tabel
+     * Simpan parameter dari form. Jatah cuti default tidak diatur di sini (kunci hak_cuti_default,
+     * halaman Cuti Default & Hari Libur); kunci lama default_cuti_tahunan tidak dibaca kode.
+     * Hanya kunci yang dikenal form ini (lihat aturan()) dan sudah ada di tabel
      * `pengaturans` yang diubah; kunci baru tidak dibuat dari sini. Setiap perubahan dicatat di Audit Trail.
      */
     public function store(Request $request): RedirectResponse
@@ -96,7 +98,6 @@ class PengaturanController extends Controller
             'batas_approval_finance' => $nominal,
             'maksimal_kasbon_finance' => $nominal,
             'maksimal_kasbon_divisi' => $nominal,
-            'default_cuti_tahunan' => ['required', 'integer', 'min:0', 'max:365'],
         ];
     }
 
@@ -112,7 +113,6 @@ class PengaturanController extends Controller
             'batas_approval_finance' => 'batas approval Finance',
             'maksimal_kasbon_finance' => 'limit maksimal kasbon Finance',
             'maksimal_kasbon_divisi' => 'limit maksimal kasbon Divisi',
-            'default_cuti_tahunan' => 'jatah cuti tahunan default',
         ];
     }
 
