@@ -1,0 +1,16 @@
+{
+    "Hello!": "Halo!",
+    "Regards,": "Salam,",
+    "Whoops!": "Ups!",
+    "If you're having trouble clicking the \":actionText\" button, copy and paste the URL below\ninto your web browser:": "Jika tombol \":actionText\" tidak dapat diklik, salin dan tempel URL berikut\nke browser Anda:",
+    "Reset your password": "Atur ulang password Anda",
+    "You are receiving this email because we received a password reset request for your account.": "Anda menerima email ini karena kami menerima permintaan reset password untuk akun Anda.",
+    "Reset Password": "Reset Password",
+    "This password reset link will expire in :count minutes.": "Tautan reset password ini akan kedaluwarsa dalam :count menit.",
+    "If you did not request a password reset, no further action is required.": "Jika Anda tidak meminta reset password, abaikan email ini.",
+    "Verify Email Address": "Verifikasi Alamat Email",
+    "Verify your email address": "Verifikasi alamat email Anda",
+    "Please click the button below to verify your email address.": "Silakan klik tombol di bawah untuk memverifikasi alamat email Anda.",
+    "If you did not create an account, no further action is required.": "Jika Anda tidak membuat akun, abaikan email ini.",
+    "All rights reserved.": "Hak cipta dilindungi."
+}

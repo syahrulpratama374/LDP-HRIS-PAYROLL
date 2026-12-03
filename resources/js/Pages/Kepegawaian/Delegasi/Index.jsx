@@ -1,6 +1,7 @@
 import React from "react";
 import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout";
 import { Head, useForm, router } from "@inertiajs/react";
+import { useConfirmDialog } from "@/Components/ConfirmDialog";
 
 export default function Index({ auth, delegasis, karyawans }) {
     // Mengecek apakah user adalah Admin/HC (Role 1 & 3) atau Supervisor (Role 5)
@@ -23,26 +24,59 @@ export default function Index({ auth, delegasis, karyawans }) {
         });
     };
 
-    const handleToggleStatus = (id) => {
-        if (confirm("Apakah Anda yakin ingin mengubah status delegasi ini?")) {
-            router.patch(
-                route("admin.delegasi.status", id),
-                {},
-                { preserveScroll: true },
-            );
-        }
+    const [dialogKonfirmasi, mintaKonfirmasi] = useConfirmDialog();
+
+    const keteranganDelegasi = (item) => (
+        <>
+            dari{" "}
+            <span className="font-bold text-indigo-600">
+                {item.pemberi?.nama_lengkap}
+            </span>{" "}
+            kepada{" "}
+            <span className="font-bold text-indigo-600">
+                {item.penerima?.nama_lengkap}
+            </span>
+        </>
+    );
+
+    const handleToggleStatus = (item) => {
+        const cabut = item.status === "Aktif";
+        mintaKonfirmasi({
+            title: cabut ? "Cabut delegasi wewenang?" : "Aktifkan delegasi wewenang?",
+            message: (
+                <>
+                    Status delegasi wewenang {keteranganDelegasi(item)} akan
+                    diubah menjadi {cabut ? "tidak aktif (dicabut)" : "aktif"}.
+                </>
+            ),
+            confirmLabel: cabut ? "Ya, Cabut" : "Ya, Aktifkan",
+            variant: cabut ? "danger" : "success",
+            onConfirm: () =>
+                router.patch(
+                    route("admin.delegasi.status", item.id),
+                    {},
+                    { preserveScroll: true },
+                ),
+        });
     };
 
-    const handleDelete = (id) => {
-        if (
-            confirm(
-                "Apakah Anda yakin ingin menghapus arsip delegasi ini secara permanen?",
-            )
-        ) {
-            router.delete(route("admin.delegasi.destroy", id), {
-                preserveScroll: true,
-            });
-        }
+    const handleDelete = (item) => {
+        mintaKonfirmasi({
+            title: "Hapus arsip delegasi?",
+            message: (
+                <>
+                    Arsip delegasi wewenang {keteranganDelegasi(item)} akan
+                    dihapus secara permanen. Tindakan ini tidak dapat
+                    dibatalkan.
+                </>
+            ),
+            confirmLabel: "Ya, Hapus",
+            variant: "danger",
+            onConfirm: () =>
+                router.delete(route("admin.delegasi.destroy", item.id), {
+                    preserveScroll: true,
+                }),
+        });
     };
 
     return (
@@ -309,7 +343,7 @@ export default function Index({ auth, delegasis, karyawans }) {
                                                             <button
                                                                 onClick={() =>
                                                                     handleToggleStatus(
-                                                                        item.id,
+                                                                        item,
                                                                     )
                                                                 }
                                                                 className="text-xs bg-yellow-500 hover:bg-yellow-600 text-white py-1 px-2 rounded shadow transition"
@@ -323,7 +357,7 @@ export default function Index({ auth, delegasis, karyawans }) {
                                                             <button
                                                                 onClick={() =>
                                                                     handleDelete(
-                                                                        item.id,
+                                                                        item,
                                                                     )
                                                                 }
                                                                 className="text-xs bg-red-500 hover:bg-red-600 text-white py-1 px-2 rounded shadow transition"
@@ -343,6 +377,7 @@ export default function Index({ auth, delegasis, karyawans }) {
                     </div>
                 </div>
             </div>
+            {dialogKonfirmasi}
         </AuthenticatedLayout>
     );
 }

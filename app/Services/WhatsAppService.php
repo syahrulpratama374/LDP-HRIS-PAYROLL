@@ -2,24 +2,25 @@
 
 namespace App\Services;
 
-use Illuminate\Support\Facades\Http;
-use App\Models\Pengaturan;
+use App\Models\WhatsappLog;
+use App\Services\WhatsApp\WhatsApp;
 
+/**
+ * Pembungkus lama, dipertahankan untuk pemanggil yang sudah ada (kasbon).
+ * Semua pesan kini lewat App\Services\WhatsApp\WhatsApp: mode uji, log, dan antrean.
+ * Token tidak lagi dibaca dari tabel pengaturans; pakai FONNTE_TOKEN di .env.
+ */
 class WhatsAppService
 {
-    public static function sendNotification($targetPhone, $message)
+    /**
+     * Antrekan pesan dari template TemplatePesan. Tidak mengirim langsung.
+     *
+     * @param  array<string, scalar|null>  $data
+     */
+    public static function sendNotification(?string $targetPhone, string $template, array $data = [], ?int $karyawanId = null): bool
     {
-        $apiKey = Pengaturan::where('kunci', 'fonnte_api_key')->value('nilai');
+        $log = app(WhatsApp::class)->antrekan($targetPhone, $template, $data, $karyawanId);
 
-        if (!$apiKey || !$targetPhone) {
-            return false;
-        }
-
-        return Http::withHeaders([
-            'Authorization' => $apiKey,
-        ])->post('https://api.fonnte.com/send', [
-            'target'  => $targetPhone,
-            'message' => $message,
-        ]);
+        return $log->status !== WhatsappLog::STATUS_GAGAL;
     }
 }

@@ -4,12 +4,12 @@ namespace App\Http\Controllers\Kepegawaian;
 
 use App\Http\Controllers\Controller;
 use App\Models\HariLibur;
-use App\Models\Pengaturan;
 use App\Models\Karyawan;
+use App\Models\Pengaturan;
 use App\Models\SaldoCuti;
 use Illuminate\Http\Request;
-use Inertia\Inertia;
 use Illuminate\Support\Facades\DB;
+use Inertia\Inertia;
 
 class MasterCutiLiburController extends Controller
 {
@@ -44,6 +44,7 @@ class MasterCutiLiburController extends Controller
             'tanggal' => 'required|date|unique:hari_liburs,tanggal',
             'keterangan' => 'required|string|max:150',
             'is_cuti_bersama' => 'boolean',
+            'is_idul_fitri' => 'boolean',
         ]);
 
         DB::beginTransaction();
@@ -53,13 +54,14 @@ class MasterCutiLiburController extends Controller
                 'tanggal' => $request->tanggal,
                 'keterangan' => $request->keterangan,
                 'is_cuti_bersama' => $request->is_cuti_bersama ?? false,
+                'is_idul_fitri' => $request->boolean('is_idul_fitri'), // tarif lembur Idul Fitri
             ]);
 
             // 2. OTOMASI: Jika Cuti Bersama, potong saldo semua karyawan aktif
             if ($libur->is_cuti_bersama) {
                 $tahun = date('Y', strtotime($libur->tanggal));
                 $defaultCuti = Pengaturan::where('kunci', 'hak_cuti_default')->value('nilai') ?? 12;
-                
+
                 $karyawans = Karyawan::where('status_aktif', true)->get();
 
                 foreach ($karyawans as $karyawan) {
@@ -75,22 +77,23 @@ class MasterCutiLiburController extends Controller
             }
 
             DB::commit();
-            $pesan = $libur->is_cuti_bersama 
-                ? 'Cuti Bersama ditambahkan! Saldo cuti tahunan SELURUH karyawan aktif otomatis dipotong 1 hari.' 
+            $pesan = $libur->is_cuti_bersama
+                ? 'Cuti Bersama ditambahkan! Saldo cuti tahunan SELURUH karyawan aktif otomatis dipotong 1 hari.'
                 : 'Hari Libur Nasional berhasil ditambahkan ke kalender tanpa memotong saldo cuti.';
 
             return back()->with('success', $pesan);
         } catch (\Exception $e) {
             DB::rollBack();
-            return back()->withErrors(['error' => 'Gagal menyimpan hari libur: ' . $e->getMessage()]);
+
+            return back()->withErrors(['error' => 'Gagal menyimpan hari libur: '.$e->getMessage()]);
         }
     }
 
     public function destroyLibur($id)
     {
         $libur = HariLibur::findOrFail($id);
-        
-        // Catatan: Idealnya jika Cuti Bersama dihapus, saldo di-refund. 
+
+        // Catatan: Idealnya jika Cuti Bersama dihapus, saldo di-refund.
         // Untuk fase ini kita fokus pada penghapusan kalendernya saja.
         $libur->delete();
 

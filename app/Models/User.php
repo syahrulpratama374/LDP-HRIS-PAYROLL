@@ -8,7 +8,6 @@ use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
-use App\Models\Karyawan;
 
 #[Fillable(['name', 'username', 'email', 'password', 'role_id', 'karyawan_id'])]
 #[Hidden(['password', 'remember_token'])]
@@ -30,7 +29,6 @@ class User extends Authenticatable
         ];
     }
 
-
     public function role()
     {
         return $this->belongsTo(Role::class);
@@ -39,5 +37,11 @@ class User extends Authenticatable
     public function karyawan()
     {
         return $this->hasOne(Karyawan::class);
+    }
+
+    /** Nomor tujuan untuk App\Notifications\Channels\WhatsAppChannel. */
+    public function routeNotificationForWhatsApp(): ?string
+    {
+        return $this->karyawan?->no_telp;
     }
 }

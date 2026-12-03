@@ -33,7 +33,9 @@ return [
         'local' => [
             'driver' => 'local',
             'root' => storage_path('app/private'),
-            'serve' => true,
+            // Tidak dilayani lewat route /storage/{path}: berkas privat (swafoto presensi, nota SPJ)
+            // hanya dibuka lewat controller yang memeriksa izin.
+            'serve' => false,
             'throw' => false,
             'report' => false,
         ],

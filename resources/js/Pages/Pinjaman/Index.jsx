@@ -2,6 +2,7 @@ import React, { useMemo, useState } from "react";
 import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout";
 import { Head, Link, usePage, useForm } from "@inertiajs/react";
 import imageCompression from "browser-image-compression";
+import formatRupiah from "@/Utils/formatRupiah";
 
 export default function Index({
     auth,
@@ -22,7 +23,7 @@ export default function Index({
         e.preventDefault();
         if (!selectedCicilan) return;
 
-        formBayar.post(route("pinjaman.uploadBuktiBayar", selectedCicilan.id), {
+        formBayar.post(route("pinjaman.bayarManual", selectedCicilan.id), {
             preserveScroll: true,
             forceFormData: true,
             onSuccess: () => {
@@ -31,14 +32,6 @@ export default function Index({
                 formBayar.reset();
             },
         });
-    };
-
-    const formatRupiah = (angka) => {
-        return new Intl.NumberFormat("id-ID", {
-            style: "currency",
-            currency: "IDR",
-            minimumFractionDigits: 0,
-        }).format(angka || 0);
     };
 
     const formatTanggalLengkap = (tanggal) => {

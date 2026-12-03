@@ -1,11 +1,14 @@
 import React, { useMemo } from "react";
 import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout";
 import { Head, Link, useForm } from "@inertiajs/react";
+import InputRupiah from "@/Components/InputRupiah";
+import formatRupiah from "@/Utils/formatRupiah";
 
 export default function Create({
     auth,
     karyawan,
     departemen,
+    plafon,
     sisaLimitFinance = 0,
     sisaLimitDivisi = 0,
 }) {
@@ -15,13 +18,6 @@ export default function Create({
         tenor_bulan: "1",
         alasan_pinjaman: "",
     });
-
-    const formatRupiah = (angka) =>
-        new Intl.NumberFormat("id-ID", {
-            style: "currency",
-            currency: "IDR",
-            minimumFractionDigits: 0,
-        }).format(angka || 0);
 
     // Sisa limit aktif sesuai pilihan sumber dana
     const limitAktif = useMemo(() => {
@@ -43,6 +39,36 @@ export default function Create({
         return Math.round(total / tenor);
     }, [data.total_pinjaman, data.tenor_bulan]);
 
+    // =========================================================
+    // SIMULASI KELAYAKAN (rumus sama dengan KasbonLimitService)
+    // =========================================================
+    const rp = (n) => "Rp " + Math.round(n || 0).toLocaleString("id-ID");
+    const simulasi = useMemo(() => {
+        if (!plafon) return null;
+        const total = parseFloat(data.total_pinjaman) || 0;
+        const tenor = data.jenis_kasbon === "Divisi" ? 1 : parseInt(data.tenor_bulan, 10) || 1;
+        const cicilanBaru = total > 0 ? Math.round(total / tenor) : 0;
+        const totalCicilan = plafon.cicilan_aktif + cicilanBaru;
+        const alasan = [];
+        if (plafon.kasbon_aktif) {
+            alasan.push(`Masih ada kasbon #${plafon.kasbon_aktif.id} berstatus ${plafon.kasbon_aktif.status}. Maksimal 1 kasbon aktif/pending.`);
+        }
+        if (plafon.gaji_pokok <= 0) {
+            alasan.push("Gaji pokok aktif tidak ditemukan.");
+        } else if (total > 0 && totalCicilan > plafon.batas_cicilan) {
+            alasan.push(`Cicilan per bulan melebihi batas ${plafon.rasio_maks}% gaji pokok.`);
+        }
+        return {
+            tenor,
+            cicilanBaru,
+            totalCicilan,
+            maksPinjaman: plafon.sisa_plafon_cicilan * tenor,
+            layak: alasan.length === 0,
+            alasan,
+        };
+    }, [plafon, data.total_pinjaman, data.tenor_bulan, data.jenis_kasbon]);
+
+    // Handle perubahan jenis kasbon
     const handleJenisKasbonChange = (jenis) => {
         setData((prev) => ({
             ...prev,
@@ -93,6 +119,28 @@ export default function Create({
 
                         <form onSubmit={submit}>
                             <div className="space-y-5 p-5">
+                                {/* PLAFON & KELAYAKAN */}
+                                {plafon && simulasi && (
+                                    <div className={`rounded-lg border p-4 ${simulasi.layak ? "border-emerald-200 bg-emerald-50" : "border-red-200 bg-red-50"}`}>
+                                        <h3 className="text-sm font-bold text-[#2A164E]">Plafon Kasbon Anda</h3>
+                                        <dl className="mt-2 grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
+                                            <div><dt className="text-gray-500">Gaji pokok</dt><dd className="font-bold">{rp(plafon.gaji_pokok)}</dd></div>
+                                            <div><dt className="text-gray-500">Batas cicilan/bln ({plafon.rasio_maks}%)</dt><dd className="font-bold">{rp(plafon.batas_cicilan)}</dd></div>
+                                            <div><dt className="text-gray-500">Sisa plafon cicilan/bln</dt><dd className="font-bold">{rp(plafon.sisa_plafon_cicilan)}</dd></div>
+                                            <div><dt className="text-gray-500">Maks. pinjaman ({simulasi.tenor} bln)</dt><dd className="font-bold">{rp(simulasi.maksPinjaman)}</dd></div>
+                                        </dl>
+                                        {simulasi.layak ? (
+                                            <p className="mt-3 text-xs font-semibold text-emerald-700">
+                                                {data.total_pinjaman > 0 ? `Layak diajukan: cicilan ${rp(simulasi.cicilanBaru)}/bln, total ${rp(simulasi.totalCicilan)} dari batas ${rp(plafon.batas_cicilan)}.` : "Isi nominal untuk melihat simulasi kelayakan."}
+                                            </p>
+                                        ) : (
+                                            <ul className="mt-3 list-disc pl-4 text-xs font-semibold text-red-600">
+                                                {simulasi.alasan.map((a, i) => <li key={i}>{a}</li>)}
+                                            </ul>
+                                        )}
+                                    </div>
+                                )}
+
                                 {/* OPSI SUMBER DANA KASBON */}
                                 <div>
                                     <label className="mb-2 block text-[11px] font-bold uppercase tracking-wide text-gray-500">
@@ -231,33 +279,20 @@ export default function Create({
                                                 </span>
                                             </div>
 
-                                            <div className="relative">
-                                                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-gray-500">
-                                                    Rp
-                                                </span>
-
-                                                <input
-                                                    id="total_pinjaman"
-                                                    type="number"
-                                                    value={data.total_pinjaman}
-                                                    onChange={(e) =>
-                                                        setData(
-                                                            "total_pinjaman",
-                                                            e.target.value,
-                                                        )
-                                                    }
-                                                    placeholder="Contoh: 1000000"
-                                                    min="50000"
-                                                    max={limitAktif}
-                                                    disabled={limitAktif <= 0}
-                                                    className={`h-10 w-full rounded-lg border bg-white pl-10 pr-3 text-sm text-gray-700 outline-none transition placeholder:text-gray-400 focus:ring-1 disabled:bg-gray-100 ${
-                                                        melebihiLimit
-                                                            ? "border-red-400 focus:border-red-500 focus:ring-red-200"
-                                                            : "border-gray-200 focus:border-[#431D6D] focus:ring-[#431D6D]/20"
-                                                    }`}
-                                                    required
-                                                />
-                                            </div>
+                                            <InputRupiah
+                                                id="total_pinjaman"
+                                                value={data.total_pinjaman}
+                                                onChange={(v) => setData("total_pinjaman", v)}
+                                                placeholder="Contoh: 1.000.000"
+                                                disabled={limitAktif <= 0}
+                                                required
+                                                tanpaGayaDasar
+                                                className={`h-10 rounded-lg border bg-white pr-3 text-sm text-gray-700 outline-none transition placeholder:text-gray-400 focus:ring-1 disabled:bg-gray-100 ${
+                                                    melebihiLimit
+                                                        ? "border-red-400 focus:border-red-500 focus:ring-red-200"
+                                                        : "border-gray-200 focus:border-[#431D6D] focus:ring-[#431D6D]/20"
+                                                }`}
+                                            />
 
                                             {melebihiLimit && (
                                                 <p className="mt-1 text-xs font-semibold text-red-500">
@@ -426,7 +461,10 @@ export default function Create({
                                     disabled={
                                         processing ||
                                         melebihiLimit ||
-                                        limitAktif <= 0
+                                        limitAktif <= 0 ||
+                                        (simulasi &&
+                                            !simulasi.layak &&
+                                            data.total_pinjaman > 0)
                                     }
                                     className="inline-flex h-10 min-w-[140px] items-center justify-center rounded-lg bg-[#2A164E] px-6 text-sm font-semibold text-white transition hover:bg-[#431D6D] disabled:cursor-not-allowed disabled:opacity-50"
                                 >

@@ -1,60 +1,94 @@
-import React, { useState } from "react";
+import React from "react";
 import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout";
-import { Head, router, Link } from "@inertiajs/react";
+import { Head, router } from "@inertiajs/react";
+import { SearchX } from "lucide-react";
+import SecondaryButton from "@/Components/SecondaryButton";
+import TableToolbar, { FilterSelect } from "@/Components/TableToolbar";
+import Pagination from "@/Components/Pagination";
 
-export default function Index({ auth, logs, filters }) {
-    const [search, setSearch] = useState(filters?.search || "");
+const warnaAksi = (aksi = "") => {
+    if (aksi.includes("Create") || aksi.includes("Tambah")) return "bg-green-100 text-green-800";
+    if (aksi.includes("Delete") || aksi.includes("Hapus")) return "bg-red-100 text-red-800";
+    return "bg-blue-100 text-blue-800";
+};
 
-    const handleSearch = (e) => {
-        e.preventDefault();
-        router.get(
-            route("admin.audit.index"),
-            { search },
-            { preserveState: true },
-        );
+export default function Index({
+    logs,
+    filters = {},
+    pilihanPerHalaman = [20, 50, 100],
+    moduls = [],
+    aksis = [],
+}) {
+    const daftar = logs?.data ?? [];
+    const adaFilterAktif = Boolean(filters.search || filters.modul || filters.aksi);
+
+    // Kirim parameter ke server; parameter kosong dibuang agar URL tetap bersih.
+    // `page` tidak ikut, jadi setiap perubahan filter kembali ke halaman 1.
+    const muatUlang = (perubahan) => {
+        const params = { ...filters, ...perubahan };
+        if (Number(params.per_page) === pilihanPerHalaman[0]) delete params.per_page;
+        Object.keys(params).forEach((k) => {
+            if (params[k] === "" || params[k] === null || params[k] === undefined) {
+                delete params[k];
+            }
+        });
+
+        router.get(route("admin.audit.index"), params, {
+            preserveState: true,
+            preserveScroll: true,
+            replace: true,
+        });
     };
+
+    const resetFilter = () => muatUlang({ search: "", modul: "", aksi: "" });
 
     return (
         <AuthenticatedLayout
             header={
                 <h2 className="font-semibold text-xl text-gray-800 leading-tight">
-                    Log Forensik Sistem (Audit Trail)
+                    <span className="sm:hidden">Audit Trail</span>
+                    <span className="hidden sm:inline">
+                        Log Forensik Sistem (Audit Trail)
+                    </span>
                 </h2>
             }
         >
             <Head title="Audit Trail" />
 
             <div className="py-12">
-                <div className="max-w-7xl mx-auto sm:px-6 lg:px-8 space-y-6">
-                    {/* FILTER PENCARIAN */}
-                    <div className="bg-white p-4 rounded-lg shadow-sm border border-gray-200 flex justify-between items-center">
-                        <div className="text-sm text-gray-500 font-bold uppercase tracking-wider">
-                            🕵️‍♂️ Jejak Digital & Aktivitas Sistem
+                <div className="max-w-7xl mx-auto sm:px-6 lg:px-8">
+                    <div className="bg-white overflow-hidden shadow-sm sm:rounded-lg p-4 sm:p-6">
+                        <div className="mb-4 border-b pb-4">
+                            <h3 className="text-sm text-gray-500 font-bold uppercase tracking-wider">
+                                🕵️‍♂️ Jejak Digital & Aktivitas Sistem
+                            </h3>
                         </div>
-                        <form
-                            onSubmit={handleSearch}
-                            className="flex space-x-2"
-                        >
-                            <input
-                                type="text"
-                                placeholder="Cari user, modul, aksi..."
-                                value={search}
-                                onChange={(e) => setSearch(e.target.value)}
-                                className="rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 text-sm w-64"
-                            />
-                            <button
-                                type="submit"
-                                className="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-md font-bold text-sm transition"
-                            >
-                                Cari
-                            </button>
-                        </form>
-                    </div>
 
-                    {/* TABEL LOG */}
-                    <div className="bg-white overflow-hidden shadow-sm sm:rounded-lg">
+                        <TableToolbar
+                            search={filters.search}
+                            onSearch={(search) => muatUlang({ search })}
+                            searchPlaceholder="Cari user, modul, aksi..."
+                            hasActiveFilters={adaFilterAktif}
+                            onReset={resetFilter}
+                        >
+                            <FilterSelect
+                                label="Filter modul"
+                                placeholder="Semua modul"
+                                value={filters.modul}
+                                onChange={(modul) => muatUlang({ modul })}
+                                options={moduls.map((m) => ({ value: m, label: m }))}
+                            />
+                            <FilterSelect
+                                label="Filter aksi"
+                                placeholder="Semua aksi"
+                                value={filters.aksi}
+                                onChange={(aksi) => muatUlang({ aksi })}
+                                options={aksis.map((a) => ({ value: a, label: a }))}
+                            />
+                        </TableToolbar>
+
                         <div className="overflow-x-auto">
-                            <table className="min-w-full divide-y divide-gray-200">
+                            <table className="w-full min-w-[56rem] divide-y divide-gray-200">
                                 <thead className="bg-gray-900 text-white">
                                     <tr>
                                         <th className="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider">
@@ -72,42 +106,43 @@ export default function Index({ auth, logs, filters }) {
                                     </tr>
                                 </thead>
                                 <tbody className="bg-white divide-y divide-gray-200 text-sm">
-                                    {logs.data.length === 0 ? (
+                                    {daftar.length === 0 ? (
                                         <tr>
-                                            <td
-                                                colSpan="4"
-                                                className="px-6 py-8 text-center text-gray-500"
-                                            >
-                                                Belum ada jejak aktivitas
-                                                terekam.
+                                            <td colSpan="4" className="px-6 py-12 text-center">
+                                                {adaFilterAktif ? (
+                                                    <div className="flex flex-col items-center gap-3 text-gray-500">
+                                                        <SearchX className="h-10 w-10 text-indigo-300" aria-hidden="true" />
+                                                        <p className="font-semibold text-gray-700">
+                                                            Log tidak ditemukan.
+                                                        </p>
+                                                        <p className="text-sm">
+                                                            Coba ubah kata kunci atau reset filter.
+                                                        </p>
+                                                        <SecondaryButton onClick={resetFilter}>
+                                                            Reset filter
+                                                        </SecondaryButton>
+                                                    </div>
+                                                ) : (
+                                                    <span className="text-gray-500">
+                                                        Belum ada jejak aktivitas terekam.
+                                                    </span>
+                                                )}
                                             </td>
                                         </tr>
                                     ) : (
-                                        logs.data.map((log) => (
-                                            <tr
-                                                key={log.id}
-                                                className="hover:bg-gray-50 transition"
-                                            >
+                                        daftar.map((log) => (
+                                            <tr key={log.id} className="hover:bg-gray-50 transition">
                                                 <td className="px-6 py-4 border-b whitespace-nowrap">
                                                     <div className="font-bold text-gray-800">
-                                                        {new Date(
-                                                            log.waktu,
-                                                        ).toLocaleDateString(
-                                                            "id-ID",
-                                                        )}
+                                                        {new Date(log.waktu).toLocaleDateString("id-ID")}
                                                     </div>
                                                     <div className="text-xs text-gray-500">
-                                                        {new Date(
-                                                            log.waktu,
-                                                        ).toLocaleTimeString(
-                                                            "id-ID",
-                                                        )}
+                                                        {new Date(log.waktu).toLocaleTimeString("id-ID")}
                                                     </div>
                                                 </td>
                                                 <td className="px-6 py-4 border-b whitespace-nowrap">
                                                     <span className="font-bold text-indigo-600">
-                                                        {log.user?.name ||
-                                                            "System Auto"}
+                                                        {log.user?.name || "System Auto"}
                                                     </span>
                                                 </td>
                                                 <td className="px-6 py-4 border-b whitespace-nowrap">
@@ -115,24 +150,7 @@ export default function Index({ auth, logs, filters }) {
                                                         {log.modul}
                                                     </div>
                                                     <span
-                                                        className={`px-2 py-0.5 mt-1 inline-flex text-xs leading-5 font-bold rounded-full 
-                                                        ${
-                                                            log.aksi.includes(
-                                                                "Create",
-                                                            ) ||
-                                                            log.aksi.includes(
-                                                                "Tambah",
-                                                            )
-                                                                ? "bg-green-100 text-green-800"
-                                                                : log.aksi.includes(
-                                                                        "Delete",
-                                                                    ) ||
-                                                                    log.aksi.includes(
-                                                                        "Hapus",
-                                                                    )
-                                                                  ? "bg-red-100 text-red-800"
-                                                                  : "bg-blue-100 text-blue-800"
-                                                        }`}
+                                                        className={`px-2 py-0.5 mt-1 inline-flex text-xs leading-5 font-bold rounded-full ${warnaAksi(log.aksi ?? "")}`}
                                                     >
                                                         {log.aksi}
                                                     </span>
@@ -158,13 +176,11 @@ export default function Index({ auth, logs, filters }) {
                                                             </pre>
                                                         </div>
                                                     )}
-                                                    {!log.data_lama &&
-                                                        !log.data_baru && (
-                                                            <span className="text-xs text-gray-400 italic">
-                                                                Tidak ada
-                                                                payload data
-                                                            </span>
-                                                        )}
+                                                    {!log.data_lama && !log.data_baru && (
+                                                        <span className="text-xs text-gray-400 italic">
+                                                            Tidak ada payload data
+                                                        </span>
+                                                    )}
                                                 </td>
                                             </tr>
                                         ))
@@ -172,25 +188,14 @@ export default function Index({ auth, logs, filters }) {
                                 </tbody>
                             </table>
                         </div>
-                    </div>
 
-                    {/* PAGINASI */}
-                    {logs.links && logs.links.length > 3 && (
-                        <div className="flex justify-end space-x-1 mt-4">
-                            {logs.links.map((link, index) => (
-                                <Link
-                                    key={index}
-                                    href={link.url || "#"}
-                                    dangerouslySetInnerHTML={{
-                                        __html: link.label,
-                                    }}
-                                    className={`px-3 py-1 border rounded text-sm 
-                                        ${link.active ? "bg-indigo-600 text-white font-bold" : "bg-white text-gray-700 hover:bg-gray-50"} 
-                                        ${!link.url && "opacity-50 cursor-not-allowed"}`}
-                                />
-                            ))}
-                        </div>
-                    )}
+                        <Pagination
+                            paginator={logs}
+                            itemLabel="log"
+                            perPageOptions={pilihanPerHalaman}
+                            onPerPageChange={(per_page) => muatUlang({ per_page })}
+                        />
+                    </div>
                 </div>
             </div>
         </AuthenticatedLayout>

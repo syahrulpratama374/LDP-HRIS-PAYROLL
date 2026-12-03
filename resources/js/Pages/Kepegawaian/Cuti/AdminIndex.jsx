@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from "react";
 import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout";
 import { Head, router } from "@inertiajs/react";
+import { useConfirmDialog } from "@/Components/ConfirmDialog";
 
 export default function AdminIndex({ auth, pengajuan = [] }) {
     // =========================================================
@@ -11,22 +12,39 @@ export default function AdminIndex({ auth, pengajuan = [] }) {
     // =========================================================
     // FUNGSI ACTION
     // =========================================================
-    const handleApproval = (id, status, namaKaryawan) => {
-        if (
-            confirm(
-                `Anda yakin ingin ${status.toUpperCase()} pengajuan cuti dari ${namaKaryawan}?`,
-            )
-        ) {
-            router.patch(
-                route("admin.cuti.status", id),
-                {
-                    status_approval: status,
-                },
-                {
-                    preserveScroll: true,
-                },
-            );
-        }
+    const [dialogKonfirmasi, mintaKonfirmasi] = useConfirmDialog();
+
+    const handleApproval = (item, status) => {
+        const setuju = status === "Disetujui";
+        const jenisCuti =
+            item.master_jenis_cuti?.nama_cuti || item.jenis_cuti || "cuti";
+        mintaKonfirmasi({
+            title: setuju ? "Setujui pengajuan cuti?" : "Tolak pengajuan cuti?",
+            message: (
+                <>
+                    Pengajuan <span className="font-semibold">{jenisCuti}</span>{" "}
+                    dari{" "}
+                    <span className="font-bold text-indigo-600">
+                        {item.karyawan?.nama_lengkap}
+                    </span>{" "}
+                    ({formatTanggalSingkat(item.tanggal_mulai)} s/d{" "}
+                    {formatTanggalSingkat(item.tanggal_selesai)}) akan{" "}
+                    {setuju ? "disetujui" : "ditolak"}.
+                </>
+            ),
+            confirmLabel: setuju ? "Ya, Setujui" : "Ya, Tolak",
+            variant: setuju ? "success" : "danger",
+            onConfirm: () =>
+                router.patch(
+                    route("admin.cuti.status", item.id),
+                    {
+                        status_approval: status,
+                    },
+                    {
+                        preserveScroll: true,
+                    },
+                ),
+        });
     };
 
     // =========================================================
@@ -301,11 +319,8 @@ export default function AdminIndex({ auth, pengajuan = [] }) {
                                                                 type="button"
                                                                 onClick={() =>
                                                                     handleApproval(
-                                                                        item.id,
+                                                                        item,
                                                                         "Disetujui",
-                                                                        item
-                                                                            .karyawan
-                                                                            ?.nama_lengkap,
                                                                     )
                                                                 }
                                                                 className="flex h-7 w-7 items-center justify-center rounded border border-green-200 bg-green-50 text-green-600 transition hover:bg-green-600 hover:text-white"
@@ -331,11 +346,8 @@ export default function AdminIndex({ auth, pengajuan = [] }) {
                                                                 type="button"
                                                                 onClick={() =>
                                                                     handleApproval(
-                                                                        item.id,
+                                                                        item,
                                                                         "Ditolak",
-                                                                        item
-                                                                            .karyawan
-                                                                            ?.nama_lengkap,
                                                                     )
                                                                 }
                                                                 className="flex h-7 w-7 items-center justify-center rounded border border-red-200 bg-red-50 text-red-600 transition hover:bg-red-600 hover:text-white"
@@ -371,6 +383,7 @@ export default function AdminIndex({ auth, pengajuan = [] }) {
                     </div>
                 </div>
             </div>
+            {dialogKonfirmasi}
         </AuthenticatedLayout>
     );
 }

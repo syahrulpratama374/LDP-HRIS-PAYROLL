@@ -25,6 +25,7 @@ export default function MasterCutiIndex({ auth, hariLiburs, defaultCuti }) {
         tanggal: "",
         keterangan: "",
         is_cuti_bersama: false,
+        is_idul_fitri: false,
     });
 
     const submitLibur = (e) => {
@@ -38,7 +39,7 @@ export default function MasterCutiIndex({ auth, hariLiburs, defaultCuti }) {
                 return;
             }
         }
-        formLibur.post(route("hc.libur.store"), {
+        formLibur.post(route("hc.cuti.libur.store"), {
             preserveScroll: true,
             onSuccess: () => formLibur.reset(),
         });
@@ -50,7 +51,7 @@ export default function MasterCutiIndex({ auth, hariLiburs, defaultCuti }) {
                 "Yakin ingin menghapus hari libur ini dari kalender perusahaan?",
             )
         ) {
-            router.delete(route("hc.libur.destroy", id), {
+            router.delete(route("hc.cuti.libur.destroy", id), {
                 preserveScroll: true,
             });
         }
@@ -217,6 +218,16 @@ export default function MasterCutiIndex({ auth, hariLiburs, defaultCuti }) {
                                             </span>{" "}
                                             (Potong Saldo Massal)
                                         </label>
+                                        <input
+                                            id="is_idul_fitri"
+                                            type="checkbox"
+                                            className="ml-6 rounded border-gray-300 text-emerald-600 shadow-sm focus:ring-emerald-500 h-5 w-5"
+                                            checked={formLibur.data.is_idul_fitri}
+                                            onChange={(e) => formLibur.setData("is_idul_fitri", e.target.checked)}
+                                        />
+                                        <label htmlFor="is_idul_fitri" className="ml-3 block text-sm text-gray-900 font-bold cursor-pointer">
+                                            Hari Raya <span className="text-emerald-700">Idul Fitri</span> (tarif lembur khusus)
+                                        </label>
                                     </div>
                                     <PrimaryButton
                                         disabled={formLibur.processing}
@@ -287,6 +298,11 @@ export default function MasterCutiIndex({ auth, hariLiburs, defaultCuti }) {
                                                     {libur.keterangan}
                                                 </td>
                                                 <td className="px-6 py-4 whitespace-nowrap text-sm">
+                                                    {libur.is_idul_fitri && (
+                                                        <span className="mr-1 bg-emerald-100 text-emerald-800 text-xs px-3 py-1 rounded-full font-bold border border-emerald-200">
+                                                            Idul Fitri
+                                                        </span>
+                                                    )}
                                                     {libur.is_cuti_bersama ? (
                                                         <span className="bg-red-100 text-red-800 text-xs px-3 py-1 rounded-full font-bold border border-red-200">
                                                             Cuti Bersama

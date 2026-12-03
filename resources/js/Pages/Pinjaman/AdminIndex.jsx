@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout";
 import { Head, router, usePage, useForm } from "@inertiajs/react";
+import formatRupiah from "@/Utils/formatRupiah";
 
 export default function AdminIndex({ pinjaman = [], userRole }) {
     const { flash, errors } = usePage().props;
@@ -19,6 +20,11 @@ export default function AdminIndex({ pinjaman = [], userRole }) {
                 "Setujui dan Cairkan dana kasbon ini? Sistem akan otomatis membuat jadwal pemotongan gaji.";
         if (status === "Ditolak")
             confirmText = "Tolak pengajuan kasbon ini secara permanen?";
+        if (status === "Batalkan") {
+            confirmText =
+                "Batalkan kasbon yang sedang berjalan? Cicilan yang belum dibayar akan dihapus dan tidak dapat dikembalikan.";
+            status = "Ditolak";
+        }
 
         if (confirm(confirmText)) {
             router.post(
@@ -77,14 +83,6 @@ export default function AdminIndex({ pinjaman = [], userRole }) {
                 },
             );
         }
-    };
-
-    const formatRupiah = (angka) => {
-        return new Intl.NumberFormat("id-ID", {
-            style: "currency",
-            currency: "IDR",
-            minimumFractionDigits: 0,
-        }).format(angka || 0);
     };
 
     return (
@@ -400,6 +398,21 @@ export default function AdminIndex({ pinjaman = [], userRole }) {
                                                                         >
                                                                             Pelunasan
                                                                             Manual
+                                                                        </button>
+                                                                    )}
+                                                                    {[1, 4].includes(
+                                                                        userRole,
+                                                                    ) && (
+                                                                        <button
+                                                                            onClick={() =>
+                                                                                handleAction(
+                                                                                    p.id,
+                                                                                    "Batalkan",
+                                                                                )
+                                                                            }
+                                                                            className="bg-red-600 hover:bg-red-700 text-white text-xs font-bold py-1.5 px-3 rounded shadow transition"
+                                                                        >
+                                                                            Batalkan
                                                                         </button>
                                                                     )}
                                                                 </>

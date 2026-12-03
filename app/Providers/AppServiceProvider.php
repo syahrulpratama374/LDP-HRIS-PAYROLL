@@ -2,6 +2,13 @@
 
 namespace App\Providers;
 
+use App\Models\Absensi;
+use App\Models\ItTicket;
+use App\Models\Karyawan;
+use App\Models\User;
+use App\Services\Kepegawaian\DataSensitifKaryawan;
+use App\Services\WhatsApp\Driver\FakeDriver;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\ServiceProvider;
 
@@ -12,7 +19,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // Satu instans agar test bisa membaca pesan yang "terkirim" lewat driver fake
+        $this->app->singleton(FakeDriver::class);
     }
 
     /**
@@ -21,5 +29,9 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Vite::prefetch(concurrency: 3);
+
+        Gate::define('tangani-it-ticket', fn (User $user): bool => ItTicket::bolehDitanganiOleh($user));
+        Gate::define('lihat-data-sensitif', fn (User $user, Karyawan $pemilik): bool => DataSensitifKaryawan::bolehLihat($user, $pemilik));
+        Gate::define('lihat-foto-absensi', fn (User $user, Absensi $absensi): bool => $absensi->fotoBolehDilihatOleh($user));
     }
 }

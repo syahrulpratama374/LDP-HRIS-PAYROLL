@@ -12,13 +12,25 @@ class KeluargaKaryawan extends Model
     protected $table = 'keluarga_karyawans';
 
     protected $fillable = [
-        'karyawan_id', 
-        'jenis_relasi', 
+        'karyawan_id',
+        'jenis_relasi',
         'nik_keluarga_encrypted',
-        'nama_anggota', 
+        'nama_anggota',
         'tgl_lahir',
         'jenis_kelamin',
-        'status_tanggungan_bpjs'
+        'status_tanggungan_bpjs',
+    ];
+
+    /**
+     * NIK keluarga tidak pernah ikut serialisasi (lihat DataSensitifKaryawan).
+     *
+     * @var list<string>
+     */
+    protected $hidden = ['nik_keluarga_encrypted'];
+
+    /** Boolean agar simpan ulang dengan nilai sama tidak dianggap perubahan. */
+    protected $casts = [
+        'status_tanggungan_bpjs' => 'boolean',
     ];
 
     public function karyawan()

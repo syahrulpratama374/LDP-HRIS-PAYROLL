@@ -16,7 +16,7 @@ export default function Index({ auth, templates, jabatans }) {
     const { data, setData, post, processing, errors, reset } = useForm({
         nama_template: "",
         kode_surat: "",
-        pembuat_kode: "",
+        gaya_kepala: "blok_nomor",
         konten: "",
         rute_approvals: [],
     });
@@ -123,7 +123,7 @@ export default function Index({ auth, templates, jabatans }) {
                     </div>
 
                     {/* TABEL DAFTAR TEMPLATE */}
-                    <div className="bg-white shadow sm:rounded-lg overflow-hidden border">
+                    <div className="bg-white shadow sm:rounded-lg overflow-x-auto border">
                         <table className="min-w-full divide-y divide-gray-200 text-sm">
                             <thead className="bg-gray-50">
                                 <tr>
@@ -134,7 +134,7 @@ export default function Index({ auth, templates, jabatans }) {
                                         Kode Surat
                                     </th>
                                     <th className="px-6 py-3 text-left font-bold text-gray-500 uppercase">
-                                        Pembuat
+                                        Gaya Kepala
                                     </th>
                                     <th className="px-6 py-3 text-left font-bold text-gray-500 uppercase">
                                         Alur TTD (Hierarchy)
@@ -153,8 +153,10 @@ export default function Index({ auth, templates, jabatans }) {
                                         <td className="px-6 py-4 font-mono text-indigo-600">
                                             {t.kode_surat}
                                         </td>
-                                        <td className="px-6 py-4">
-                                            {t.pembuat_kode}
+                                        <td className="px-6 py-4 text-xs">
+                                            {t.gaya_kepala === "judul_tengah"
+                                                ? "A · Judul Tengah"
+                                                : "B · Blok Nomor"}
                                         </td>
                                         <td className="px-6 py-4">
                                             {t.rute_approvals &&
@@ -168,10 +170,11 @@ export default function Index({ auth, templates, jabatans }) {
                                                             >
                                                                 {idx + 1}.{" "}
                                                                 {r.label_ttd} (
-                                                                {
-                                                                    r.jabatan
-                                                                        ?.nama_jabatan
-                                                                }
+                                                                {r.tipe_penyetuju ===
+                                                                "role"
+                                                                    ? `Role ${r.role?.nama_role ?? "-"}`
+                                                                    : r.jabatan
+                                                                          ?.nama_jabatan}
                                                                 )
                                                             </span>
                                                         ),
@@ -264,7 +267,7 @@ export default function Index({ auth, templates, jabatans }) {
                                                 onChange={(e) =>
                                                     setData(
                                                         "kode_surat",
-                                                        e.target.value,
+                                                        e.target.value.toUpperCase(),
                                                     )
                                                 }
                                                 placeholder="Misal: SPJ-PD"
@@ -275,21 +278,26 @@ export default function Index({ auth, templates, jabatans }) {
                                             />
                                         </div>
                                         <div>
-                                            <InputLabel value="Kode Pembuat" />
-                                            <TextInput
-                                                className="mt-1 block w-full text-xs font-mono"
-                                                value={data.pembuat_kode}
+                                            <InputLabel value="Gaya Kepala Surat" />
+                                            <select
+                                                className="mt-1 block w-full border-gray-300 rounded-md shadow-sm text-xs"
+                                                value={data.gaya_kepala}
                                                 onChange={(e) =>
                                                     setData(
-                                                        "pembuat_kode",
+                                                        "gaya_kepala",
                                                         e.target.value,
                                                     )
                                                 }
-                                                placeholder="Misal: LDP-HC"
-                                                required
-                                            />
+                                            >
+                                                <option value="blok_nomor">
+                                                    B · Blok Nomor/Lampiran/Hal
+                                                </option>
+                                                <option value="judul_tengah">
+                                                    A · Judul Tengah + Nomor
+                                                </option>
+                                            </select>
                                             <InputError
-                                                message={errors.pembuat_kode}
+                                                message={errors.gaya_kepala}
                                             />
                                         </div>
                                     </div>
@@ -491,10 +499,11 @@ export default function Index({ auth, templates, jabatans }) {
                                                 </h3>
                                                 <p className="font-mono text-[10px] text-gray-600">
                                                     Nomor: 001/
-                                                    {data.kode_surat || "KODE"}/
-                                                    {data.pembuat_kode ||
-                                                        "DEPT"}
-                                                    /X/2026
+                                                    {(
+                                                        data.kode_surat ||
+                                                        "KODE"
+                                                    ).toUpperCase()}
+                                                    /[PENERBIT]/X/2026
                                                 </p>
                                             </div>
 

@@ -9,6 +9,28 @@ class ItTicket extends Model
 {
     use HasFactory;
 
+    /** Route menu "Monitoring IT Ticket" (sisi penangan). */
+    public const ROUTE_MONITORING = 'admin.ticket.index';
+
+    /** IT Ticket ditangani tim GA yang berada di departemen Human Capital. */
+    public const KODE_DEPARTEMEN_PENANGAN = 'HC';
+
+    /** Role yang selalu boleh menangani tiket: 1 Admin, 3 HC. */
+    public const ROLE_PENANGAN = [1, 3];
+
+    /**
+     * Satu-satunya aturan siapa yang boleh membuka monitoring dan menangani tiket
+     * (dipakai Gate `tangani-it-ticket`: controller dan menu sidebar).
+     */
+    public static function bolehDitanganiOleh(User $user): bool
+    {
+        if (in_array((int) $user->role_id, self::ROLE_PENANGAN, true)) {
+            return true;
+        }
+
+        return $user->karyawan?->departemen?->kode_departemen === self::KODE_DEPARTEMEN_PENANGAN;
+    }
+
     protected $fillable = [
         'user_id',
         'judul',

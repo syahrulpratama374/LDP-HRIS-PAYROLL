@@ -9,7 +9,7 @@ use App\Http\Controllers\{
     PengajuanSpjController, PayrollController, ItTicketController, 
     SuratPeringatanController, PenilaianKinerjaController, DelegasiWewenangController,
     JabatanController, GolonganController, AuditTrailController, PengaturanController,
-    AsetController, PengumumanController, JadwalShiftController, 
+    AsetController, PengumumanController, JadwalShiftController, NotifikasiWhatsAppController,
 };
 
 use App\Http\Controllers\Persuratan\{
@@ -24,6 +24,7 @@ use App\Http\Controllers\MasterData\{
     MasterShiftController
 };
 
+use App\Http\Controllers\Kepegawaian\DataSensitifController;
 use App\Http\Controllers\Kepegawaian\{
     KaryawanController,
     MasterCutiLiburController
@@ -44,6 +45,7 @@ Route::get('/', function () {
 Route::get('/scan-aset/{kode_aset}', [AsetController::class, 'showPublic'])->name('aset.scan');
 Route::get('/verifikasi/surat/{uuid}', [SuratKeluarController::class, 'verifikasi'])->name('surat.verifikasi');
 Route::get('/v/{uuid}', [SuratKeluarController::class, 'verifikasi'])->name('keluar.verifikasi');
+Route::get('/verifikasi/spj/{token}', [\App\Http\Controllers\Spj\SpjController::class, 'verifikasi'])->name('verifikasi.spj');
 
 
 // =========================================================================
@@ -58,10 +60,16 @@ Route::middleware(['auth', 'verified', 'dynamic.role'])->group(function () {
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
     Route::post('/profile/foto', [ProfileController::class, 'updateFoto'])->name('profile.foto.update');
+    // Tombol "Tampilkan" data sensitif milik sendiri (dicatat di Audit Trail)
+    Route::post('/profile/data-sensitif', [DataSensitifController::class, 'profil'])
+        ->middleware('throttle:30,1')->name('profile.dataSensitif');
 
     // --- SELF-SERVICE KARYAWAN (ESS) ---
     Route::get('/absensi/karyawan', [AbsensiController::class, 'create'])->name('absensi.create');
     Route::post('/absensi/karyawan', [AbsensiController::class, 'store'])->name('absensi.store');
+    // Swafoto presensi dari disk privat; lolos menu lewat prefix 'absensi.', izin dicek Gate lihat-foto-absensi
+    Route::get('/absensi/foto/{absensi}/{jenis}', [AbsensiController::class, 'foto'])
+        ->whereNumber('absensi')->whereIn('jenis', ['masuk', 'keluar'])->name('absensi.foto');
 
     Route::get('/cuti', [PengajuanCutiController::class, 'index'])->name('cuti.index');
     Route::get('/cuti/ajukan', [PengajuanCutiController::class, 'create'])->name('cuti.create');
@@ -76,10 +84,52 @@ Route::middleware(['auth', 'verified', 'dynamic.role'])->group(function () {
     Route::post('/pinjaman', [PinjamanController::class, 'store'])->name('pinjaman.store');
     Route::post('/pinjaman/cicilan/{cicilanId}/bayar', [PinjamanController::class, 'uploadBuktiBayar'])->name('pinjaman.bayarManual');
 
-    Route::get('/spj', [PengajuanSpjController::class, 'index'])->name('spj.index');
-    Route::get('/spj/ajukan', [PengajuanSpjController::class, 'create'])->name('spj.create');
-    Route::post('/spj', [PengajuanSpjController::class, 'store'])->name('spj.store');
-    Route::post('/spj/{id}/laporan', [PengajuanSpjController::class, 'storeLaporan'])->name('spj.laporan');
+    // SPJ Perjalanan Dinas model BARU (banyak peserta, dibayar Finance, tidak lewat payroll).
+    // Akses lewat menu 'spj.index'; aturan per aksi ditegakkan di controller.
+    Route::prefix('perjalanan-dinas')->name('spj.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\Spj\SpjController::class, 'index'])->name('index');
+        Route::get('/rekap-selisih', [\App\Http\Controllers\Spj\SpjController::class, 'rekapSelisih'])->name('rekap-selisih');
+        Route::get('/menunggu-saya', [\App\Http\Controllers\Spj\SpjController::class, 'menunggu'])->name('menunggu');
+        // Nota & reimburse (B6)
+        Route::post('/{spj}/nota', [\App\Http\Controllers\Spj\SpjBiayaController::class, 'store'])->name('nota.store');
+        Route::get('/nota/{biaya}/berkas', [\App\Http\Controllers\Spj\SpjBiayaController::class, 'berkas'])->name('nota.berkas');
+        Route::post('/nota/{biaya}/validasi', [\App\Http\Controllers\Spj\SpjBiayaController::class, 'validasi'])->name('nota.validasi');
+        Route::post('/nota/{biaya}/tolak', [\App\Http\Controllers\Spj\SpjBiayaController::class, 'tolak'])->name('nota.tolak');
+        Route::delete('/nota/{biaya}', [\App\Http\Controllers\Spj\SpjBiayaController::class, 'destroy'])->name('nota.destroy');
+        // Pembayaran (B7): Finance mencatat uang harian & reimburse dengan bukti transfer
+        Route::post('/{spj}/pembayaran', [\App\Http\Controllers\Spj\SpjPembayaranController::class, 'store'])->name('pembayaran.store');
+        Route::get('/pembayaran/{pembayaran}/bukti', [\App\Http\Controllers\Spj\SpjPembayaranController::class, 'bukti'])->name('pembayaran.bukti');
+        Route::delete('/pembayaran/{pembayaran}', [\App\Http\Controllers\Spj\SpjPembayaranController::class, 'destroy'])->name('pembayaran.destroy');
+        // Penutupan (B9)
+        Route::post('/{spj}/selesai', [\App\Http\Controllers\Spj\SpjPenutupanController::class, 'selesai'])->name('selesai');
+        Route::post('/{spj}/batalkan', [\App\Http\Controllers\Spj\SpjPenutupanController::class, 'batal'])->name('batal');
+        // Koordinator & Risalah (B8b)
+        Route::put('/{spj}/koordinator', [\App\Http\Controllers\Spj\SpjRisalahController::class, 'koordinator'])->name('koordinator');
+        Route::get('/{spj}/risalah', [\App\Http\Controllers\Spj\SpjRisalahController::class, 'edit'])->name('risalah.edit');
+        Route::put('/{spj}/risalah', [\App\Http\Controllers\Spj\SpjRisalahController::class, 'update'])->name('risalah.update');
+        Route::get('/{spj}/risalah/pdf', [\App\Http\Controllers\Spj\SpjRisalahController::class, 'pdf'])->name('risalah.pdf');
+        Route::post('/{spj}/risalah/lampiran', [\App\Http\Controllers\Spj\SpjRisalahController::class, 'lampiranStore'])->name('risalah.lampiran.store');
+        Route::get('/risalah/lampiran/{lampiran}', [\App\Http\Controllers\Spj\SpjRisalahController::class, 'lampiranLihat'])->name('risalah.lampiran.lihat');
+        Route::delete('/risalah/lampiran/{lampiran}', [\App\Http\Controllers\Spj\SpjRisalahController::class, 'lampiranDestroy'])->name('risalah.lampiran.destroy');
+        Route::get('/buat', [\App\Http\Controllers\Spj\SpjController::class, 'create'])->name('create');
+        Route::post('/', [\App\Http\Controllers\Spj\SpjController::class, 'store'])->name('store');
+        Route::post('/hitung', [\App\Http\Controllers\Spj\SpjController::class, 'hitung'])->name('hitung');
+        Route::get('/{spj}/ubah', [\App\Http\Controllers\Spj\SpjController::class, 'edit'])->name('edit');
+        Route::put('/{spj}', [\App\Http\Controllers\Spj\SpjController::class, 'update'])->name('update');
+        Route::delete('/{spj}', [\App\Http\Controllers\Spj\SpjController::class, 'destroy'])->name('destroy');
+        Route::post('/{spj}/ajukan', [\App\Http\Controllers\Spj\SpjController::class, 'ajukan'])->name('ajukan');
+        Route::get('/{spj}', [\App\Http\Controllers\Spj\SpjController::class, 'show'])->name('show');
+        Route::get('/{spj}/pdf', [\App\Http\Controllers\Spj\SpjController::class, 'pdf'])->name('pdf');
+        Route::post('/{spj}/setujui', [\App\Http\Controllers\Spj\SpjPersetujuanController::class, 'approve'])->name('approve');
+        Route::post('/{spj}/tolak', [\App\Http\Controllers\Spj\SpjPersetujuanController::class, 'tolak'])->name('tolak');
+    });
+
+    // SPJ model LAMA (per karyawan, dicairkan lewat payroll) — dipensiunkan di B9.
+    // URL tetap; nama 'spj.lama.*' tercakup menu 'spj.index' (prefix 'spj.').
+    Route::get('/spj', [PengajuanSpjController::class, 'index'])->name('spj.lama.index');
+    Route::get('/spj/ajukan', [PengajuanSpjController::class, 'create'])->name('spj.lama.create');
+    Route::post('/spj', [PengajuanSpjController::class, 'store'])->name('spj.lama.store');
+    Route::post('/spj/{id}/laporan', [PengajuanSpjController::class, 'storeLaporan'])->name('spj.lama.laporan');
 
     Route::get('/slip-gaji', [PayrollController::class, 'myPayslips'])->name('slip.index');
     Route::get('/slip-gaji/{id}', [PayrollController::class, 'show'])->name('slip.show');
@@ -111,7 +161,8 @@ Route::middleware(['auth', 'verified', 'dynamic.role'])->group(function () {
         Route::get('/layout', [PengaturanLayoutController::class, 'index'])->name('layout.index');
         Route::post('/layout', [PengaturanLayoutController::class, 'store'])->name('layout.store');
 
-        Route::resource('masuk', SuratMasukController::class);
+        // TODO: Surat Masuk belum dibangun, menunggu keputusan ruang lingkup
+        // Route::resource('masuk', SuratMasukController::class);
     });
 
     // --- MODUL APPROVAL CENTER & ADMINISTRASI ---
@@ -138,7 +189,13 @@ Route::middleware(['auth', 'verified', 'dynamic.role'])->group(function () {
         // Kalkulator Payroll & Komponen Gaji
         Route::get('/payroll', [PayrollController::class, 'index'])->name('admin.payroll.index');
         Route::post('/payroll/generate', [PayrollController::class, 'generate'])->name('admin.payroll.generate');
+        Route::post('/payroll/finalize-massal', [PayrollController::class, 'finalizeAll'])->name('admin.payroll.finalizeAll');
         Route::post('/payroll/{id}/finalize', [PayrollController::class, 'finalize'])->name('admin.payroll.finalize');
+
+        // Penugasan komponen tetap per karyawan (harus di atas resource agar tidak bentrok dengan {komponen_gaji})
+        Route::get('/komponen-gaji/karyawan', [MasterKomponenPayrollController::class, 'karyawanIndex'])->name('admin.komponen.karyawan.index');
+        Route::post('/komponen-gaji/karyawan', [MasterKomponenPayrollController::class, 'karyawanStore'])->name('admin.komponen.karyawan.store');
+        Route::delete('/komponen-gaji/karyawan/{id}', [MasterKomponenPayrollController::class, 'karyawanDestroy'])->name('admin.komponen.karyawan.destroy');
 
         Route::resource('komponen-gaji', MasterKomponenPayrollController::class)
             ->names('admin.komponen')
@@ -155,7 +212,18 @@ Route::middleware(['auth', 'verified', 'dynamic.role'])->group(function () {
         Route::get('/pengaturan', [PengaturanController::class, 'index'])->name('admin.pengaturan.index');
         Route::post('/pengaturan', [PengaturanController::class, 'store'])->name('admin.pengaturan.store');
 
+        // Master Potongan Absensi (menu role 1 & 3); tanpa hapus, aturan dinonaktifkan
+        Route::get('/potongan-absensi', [\App\Http\Controllers\MasterData\MasterPotonganAbsensiController::class, 'index'])->name('admin.potongan-absensi.index');
+        Route::post('/potongan-absensi', [\App\Http\Controllers\MasterData\MasterPotonganAbsensiController::class, 'store'])->name('admin.potongan-absensi.store');
+        Route::put('/potongan-absensi/{potongan}', [\App\Http\Controllers\MasterData\MasterPotonganAbsensiController::class, 'update'])->whereNumber('potongan')->name('admin.potongan-absensi.update');
+
         Route::get('/audit-trails', [AuditTrailController::class, 'index'])->name('admin.audit.index');
+
+        // Notifikasi WhatsApp (status, riwayat, pesan uji). Hak akses lewat menu admin.whatsapp.index
+        Route::get('/notifikasi-whatsapp', [NotifikasiWhatsAppController::class, 'index'])->name('admin.whatsapp.index');
+        Route::post('/notifikasi-whatsapp/uji', [NotifikasiWhatsAppController::class, 'kirimUji'])
+            ->middleware('throttle:5,1')
+            ->name('admin.whatsapp.uji');
 
         Route::resource('aset', AsetController::class)->names([
             'index'   => 'admin.aset.index',
@@ -181,11 +249,16 @@ Route::middleware(['auth', 'verified', 'dynamic.role'])->group(function () {
         Route::resource('jabatan', JabatanController::class)->except(['create', 'show', 'edit']);
         Route::resource('golongan', GolonganController::class)->except(['create', 'show', 'edit']);
         Route::resource('shift', MasterShiftController::class)->except(['create', 'show', 'edit']);
+        Route::resource('ptkp', \App\Http\Controllers\MasterPtkpController::class)->except(['create', 'show', 'edit']);
+        Route::resource('tarif-ter', \App\Http\Controllers\MasterTarifTerController::class)->except(['create', 'show', 'edit']);
+        // Master Tarif SPJ (HC & Admin mengubah; Finance hanya melihat — dibatasi di controller)
+        Route::put('tarif-spj/kategori/{karyawan}', [\App\Http\Controllers\MasterData\MasterTarifSpjController::class, 'updateKategori'])->name('tarif-spj.kategori');
+        Route::resource('tarif-spj', \App\Http\Controllers\MasterData\MasterTarifSpjController::class)->except(['create', 'show', 'edit']);
 
         Route::get('/hc/master-cuti', [MasterCutiLiburController::class, 'index'])->name('hc.cuti.index');
         Route::post('/hc/master-cuti/default', [MasterCutiLiburController::class, 'updateDefaultCuti'])->name('hc.cuti.default');
-        Route::post('/hc/master-cuti/libur', [MasterCutiLiburController::class, 'storeLibur'])->name('hc.libur.store');
-        Route::delete('/hc/master-cuti/libur/{id}', [MasterCutiLiburController::class, 'destroyLibur'])->name('hc.libur.destroy');
+        Route::post('/hc/master-cuti/libur', [MasterCutiLiburController::class, 'storeLibur'])->name('hc.cuti.libur.store');
+        Route::delete('/hc/master-cuti/libur/{id}', [MasterCutiLiburController::class, 'destroyLibur'])->name('hc.cuti.libur.destroy');
     });
 
     Route::prefix('kepegawaian')->group(function () {
@@ -195,6 +268,9 @@ Route::middleware(['auth', 'verified', 'dynamic.role'])->group(function () {
         Route::post('karyawan/{id}/dokumen', [KaryawanController::class, 'uploadDokumen'])->name('karyawan.dokumen.store');
         Route::delete('karyawan/{id}/dokumen/{dokumen_id}', [KaryawanController::class, 'deleteDokumen'])->name('karyawan.dokumen.destroy');
         Route::post('karyawan/{id}/foto', [KaryawanController::class, 'uploadFotoProfil'])->name('karyawan.foto.store');
+        // Tombol "Tampilkan" data sensitif karyawan (Gate lihat-data-sensitif, dicatat di Audit Trail)
+        Route::post('karyawan/{id}/data-sensitif', [DataSensitifController::class, 'karyawan'])
+            ->whereNumber('id')->middleware('throttle:30,1')->name('karyawan.dataSensitif');
 
         Route::get('/jadwal-shift', [JadwalShiftController::class, 'index'])->name('jadwal-shift.index');
         Route::post('/jadwal-shift', [JadwalShiftController::class, 'store'])->name('jadwal-shift.store');
@@ -216,3 +292,12 @@ Route::middleware(['auth', 'verified', 'dynamic.role'])->group(function () {
 }); // <-- Kurung penutup untuk grup utama middleware dynamic.role
 
 require __DIR__ . '/auth.php';
+
+// =========================================================================
+// 4. FALLBACK 404 (HARUS PALING AKHIR)
+// =========================================================================
+// Agar URL yang tidak dikenal tetap melewati middleware 'web' (session & Inertia),
+// sehingga halaman 404 bisa menampilkan sidebar untuk pengguna yang sudah login.
+Route::fallback(function () {
+    abort(404);
+});

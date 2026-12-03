@@ -28,3 +28,13 @@ Thumbs.db
 
 # AI Context
 AI_CONTEXT.md
+
+docs_la/
+
+# Dump/backup database lokal (jangan ikut ter-commit)
+*.sql
+
+# Metadata unduhan Windows (WSL)
+*:Zone.Identifier
+# Playwright CLI output (may contain credentials)
+.playwright-cli/

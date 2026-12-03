@@ -1,6 +1,8 @@
 import React, { useState } from "react";
 import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout";
 import { Head, router, usePage } from "@inertiajs/react";
+import formatRupiah from "@/Utils/formatRupiah";
+import { useConfirmDialog } from "@/Components/ConfirmDialog";
 
 export default function AdminIndex({ spj }) {
     const { auth } = usePage().props;
@@ -10,31 +12,63 @@ export default function AdminIndex({ spj }) {
     const [showDetailModal, setShowDetailModal] = useState(false);
     const [selectedDetail, setSelectedDetail] = useState(null);
 
-    const handleApproval = (id, status, namaKaryawan) => {
-        let textConfirm = `Apakah Anda yakin ingin menolak pengajuan ini?`;
+    const [dialogKonfirmasi, mintaKonfirmasi] = useConfirmDialog();
+
+    const handleApproval = (item, status) => {
+        const nama = (
+            <span className="font-bold text-indigo-600">
+                {item.karyawan?.nama_lengkap}
+            </span>
+        );
+        let opsi = {
+            title: "Tolak pengajuan SPJ?",
+            message: (
+                <>
+                    Pengajuan SPJ dari {nama} ke {item.tujuan} akan ditolak.
+                </>
+            ),
+            confirmLabel: "Ya, Tolak",
+            variant: "danger",
+        };
         if (status === "Menunggu Pelaporan")
-            textConfirm = `Setujui Pra-SPJ dari ${namaKaryawan}? Karyawan dapat berangkat dan wajib lapor nota setelah pulang.`;
+            opsi = {
+                title: "Setujui Pra-SPJ?",
+                message: (
+                    <>
+                        Pra-SPJ dari {nama} ke {item.tujuan} akan disetujui.
+                        Karyawan dapat berangkat dan wajib lapor nota setelah
+                        pulang.
+                    </>
+                ),
+                confirmLabel: "Ya, Setujui",
+                variant: "success",
+            };
         if (status === "Selesai")
-            textConfirm = `Validasi nota SPJ dari ${namaKaryawan}? Dana akan otomatis masuk ke mesin Payroll bulan ini.`;
+            opsi = {
+                title: "Validasi nota SPJ?",
+                message: (
+                    <>
+                        Nota SPJ dari {nama} ke {item.tujuan} (
+                        {formatRupiah(item.total_biaya)}) akan divalidasi. Dana
+                        akan otomatis masuk ke mesin Payroll bulan ini.
+                    </>
+                ),
+                confirmLabel: "Ya, Validasi",
+                variant: "success",
+            };
 
-        if (confirm(textConfirm)) {
+        mintaKonfirmasi({
+            ...opsi,
             // PERBAIKAN: Menggunakan POST dan nama rute yang benar (admin.spj.update)
-            router.post(
-                route("admin.spj.update", id),
-                {
-                    status_approval: status,
-                },
-                { preserveScroll: true },
-            );
-        }
-    };
-
-    const formatRupiah = (angka) => {
-        return new Intl.NumberFormat("id-ID", {
-            style: "currency",
-            currency: "IDR",
-            minimumFractionDigits: 0,
-        }).format(angka);
+            onConfirm: () =>
+                router.post(
+                    route("admin.spj.update", item.id),
+                    {
+                        status_approval: status,
+                    },
+                    { preserveScroll: true },
+                ),
+        });
     };
 
     const openDetailModal = (item) => {
@@ -196,11 +230,8 @@ export default function AdminIndex({ spj }) {
                                                                     <button
                                                                         onClick={() =>
                                                                             handleApproval(
-                                                                                item.id,
+                                                                                item,
                                                                                 "Menunggu Pelaporan",
-                                                                                item
-                                                                                    .karyawan
-                                                                                    ?.nama_lengkap,
                                                                             )
                                                                         }
                                                                         className="bg-green-500 hover:bg-green-600 text-white p-2 rounded shadow transition text-xs font-bold"
@@ -211,11 +242,8 @@ export default function AdminIndex({ spj }) {
                                                                     <button
                                                                         onClick={() =>
                                                                             handleApproval(
-                                                                                item.id,
+                                                                                item,
                                                                                 "Ditolak",
-                                                                                item
-                                                                                    .karyawan
-                                                                                    ?.nama_lengkap,
                                                                             )
                                                                         }
                                                                         className="bg-red-500 hover:bg-red-600 text-white p-2 rounded shadow transition text-xs font-bold"
@@ -235,11 +263,8 @@ export default function AdminIndex({ spj }) {
                                                                     <button
                                                                         onClick={() =>
                                                                             handleApproval(
-                                                                                item.id,
+                                                                                item,
                                                                                 "Selesai",
-                                                                                item
-                                                                                    .karyawan
-                                                                                    ?.nama_lengkap,
                                                                             )
                                                                         }
                                                                         className="bg-indigo-600 hover:bg-indigo-700 text-white p-2 rounded shadow transition text-xs font-bold"
@@ -251,11 +276,8 @@ export default function AdminIndex({ spj }) {
                                                                     <button
                                                                         onClick={() =>
                                                                             handleApproval(
-                                                                                item.id,
+                                                                                item,
                                                                                 "Ditolak",
-                                                                                item
-                                                                                    .karyawan
-                                                                                    ?.nama_lengkap,
                                                                             )
                                                                         }
                                                                         className="bg-red-500 hover:bg-red-600 text-white p-2 rounded shadow transition text-xs font-bold"
@@ -397,6 +419,7 @@ export default function AdminIndex({ spj }) {
                     </div>
                 </div>
             )}
+            {dialogKonfirmasi}
         </AuthenticatedLayout>
     );
 }

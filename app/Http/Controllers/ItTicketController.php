@@ -5,8 +5,9 @@ namespace App\Http\Controllers;
 use App\Models\ItTicket;
 use App\Models\RiwayatItTicket;
 use Illuminate\Http\Request;
-use Inertia\Inertia;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
+use Inertia\Inertia;
 use Intervention\Image\Facades\Image; // Pastikan package ini sudah diinstal
 
 class ItTicketController extends Controller
@@ -22,7 +23,7 @@ class ItTicketController extends Controller
             ->get();
 
         return Inertia::render('ItTicket/Index', [
-            'tickets' => $tickets
+            'tickets' => $tickets,
         ]);
     }
 
@@ -44,9 +45,9 @@ class ItTicketController extends Controller
 
             // Kompresi otomatis ke WebP HANYA jika file adalah gambar
             if (in_array($extension, ['jpg', 'jpeg', 'png'])) {
-                $filename = 'it_tickets/' . uniqid() . '.webp';
+                $filename = 'it_tickets/'.uniqid().'.webp';
                 $image = Image::make($file)->encode('webp', 75); // Kualitas 75%
-                
+
                 Storage::disk('public')->put($filename, (string) $image);
                 $filePath = $filename;
             } else {
@@ -77,66 +78,34 @@ class ItTicketController extends Controller
 
         return redirect()->route('ticket.index')->with('success', 'Tiket kendala berhasil dilaporkan ke tim operasional.');
     }
-// [ADMIN IT/GA] Menampilkan seluruh antrean tiket masuk
+
+    // [ADMIN / TIM HC-GA] Menampilkan seluruh antrean tiket masuk
     public function adminIndex(Request $request)
     {
-        $user = $request->user();
-        $user->load('role', 'karyawan.departemen'); 
-
-        $roleName = $user->role->nama_role ?? '';
-        $deptKode = strtoupper($user->karyawan->departemen->kode_departemen ?? '');
-        $deptName = strtolower($user->karyawan->departemen->nama_departemen ?? '');
-
-        // 1. Cek Admin Sistem
-        $isSistemAdmin = ($roleName === 'Admin');
-
-        // 2. Cek Divisi Support (Gunakan pencocokan Kode / Frasa Lengkap)
-        // DILARANG menggunakan str_contains($deptName, 'it') karena akan mencocokkan "Human CapITal" atau "AudIT"
-        $allowedKodes = ['IT', 'GA']; 
-        
-        $isDivisiSupport = in_array($deptKode, $allowedKodes) || 
-                           str_contains($deptName, 'information technology') || 
-                           str_contains($deptName, 'teknologi informasi') || 
-                           str_contains($deptName, 'general affair') || 
-                           $deptName === 'it' || 
-                           $deptName === 'ga';
-
-        if (!$isSistemAdmin && !$isDivisiSupport) {
-            abort(403, 'Akses Ditolak: Halaman ini khusus untuk Sistem Admin dan Departemen GA/IT.');
-        }
+        abort_unless(
+            Gate::allows('tangani-it-ticket'),
+            403,
+            'Akses Ditolak: Monitoring IT Ticket khusus Admin dan tim Human Capital (termasuk GA).'
+        );
 
         $tickets = ItTicket::with(['user.karyawan.departemen', 'riwayats'])
             ->orderBy('created_at', 'desc')
             ->get();
 
         return Inertia::render('ItTicket/AdminIndex', [
-            'tickets' => $tickets
+            'tickets' => $tickets,
         ]);
     }
 
-    // [ADMIN IT/GA] Memperbarui progress & status penanganan tiket
+    // [ADMIN / TIM HC-GA] Memperbarui progress & status penanganan tiket
     public function update(Request $request, $id)
     {
         $user = $request->user();
-        $user->load('role', 'karyawan.departemen');
-
-        $roleName = $user->role->nama_role ?? '';
-        $deptKode = strtoupper($user->karyawan->departemen->kode_departemen ?? '');
-        $deptName = strtolower($user->karyawan->departemen->nama_departemen ?? '');
-
-        $isSistemAdmin = ($roleName === 'Admin');
-        $allowedKodes = ['IT', 'GA'];
-
-        $isDivisiSupport = in_array($deptKode, $allowedKodes) || 
-                           str_contains($deptName, 'information technology') || 
-                           str_contains($deptName, 'teknologi informasi') || 
-                           str_contains($deptName, 'general affair') || 
-                           $deptName === 'it' || 
-                           $deptName === 'ga';
-
-        if (!$isSistemAdmin && !$isDivisiSupport) {
-            abort(403, 'Akses Ditolak: Anda tidak berada di departemen yang berwenang mengeksekusi tiket ini.');
-        }
+        abort_unless(
+            Gate::allows('tangani-it-ticket'),
+            403,
+            'Akses Ditolak: hanya Admin dan tim Human Capital (termasuk GA) yang dapat menangani tiket.'
+        );
 
         $request->validate([
             'status' => 'required|in:Pending,Diproses,Selesai,Ditolak',

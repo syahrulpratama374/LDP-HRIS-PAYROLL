@@ -1,26 +1,68 @@
-import React from "react";
+import React, { useState } from "react";
 import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout";
 import { Head, router } from "@inertiajs/react";
+import { useConfirmDialog } from "@/Components/ConfirmDialog";
 
-export default function AdminIndex({ lemburs }) {
-    // Menerima parameter tambahan namaKaryawan agar dialog konfirmasi lebih personal
-    const handleApproval = (id, status, namaKaryawan) => {
-        if (
-            confirm(
-                `Apakah Anda yakin ingin ${status.toUpperCase()} pengajuan lembur dari ${namaKaryawan}?`,
-            )
-        ) {
+const JENIS_HARI = {
+    hari_kerja: "Hari kerja",
+    libur: "Libur / istirahat mingguan",
+    idul_fitri: "Idul Fitri",
+};
+
+/** Durasi jam desimal; jam selesai <= jam mulai berarti lewat tengah malam (sama dengan LemburCalculator). */
+const durasiJam = (mulai, selesai) => {
+    const [hm, mm] = String(mulai).split(":").map(Number);
+    const [hs, ms] = String(selesai).split(":").map(Number);
+    let menit = hs * 60 + ms - (hm * 60 + mm);
+    if (menit <= 0) menit += 24 * 60;
+    return Math.round((menit / 60) * 100) / 100;
+};
+
+export default function AdminIndex({ lemburs, tarifLembur = null }) {
+    const [dialogKonfirmasi, mintaKonfirmasi] = useConfirmDialog();
+    // Koreksi jenis hari per pengajuan sebelum disetujui (bawaan = hasil otomatis saat pengajuan)
+    const [jenisHari, setJenisHari] = useState({});
+    const jenisDipilih = (lembur) => jenisHari[lembur.id] ?? lembur.jenis_hari ?? "";
+    const perkiraanBiaya = (lembur) => {
+        const t = tarifLembur?.[jenisDipilih(lembur)];
+        if (!t) return null;
+        const jam = durasiJam(lembur.jam_mulai, lembur.jam_selesai);
+        return { jam, tarif: t.tarif, pembagi: t.jam, nominal: Math.round((jam / t.jam) * t.tarif) };
+    };
+
+    const handleApproval = (lembur, status) => {
+        const setuju = status === "Disetujui";
+        mintaKonfirmasi({
+            title: setuju
+                ? "Setujui pengajuan lembur?"
+                : "Tolak pengajuan lembur?",
+            message: (
+                <>
+                    Lembur{" "}
+                    <span className="font-bold text-indigo-600">
+                        {lembur.karyawan?.nama_lengkap}
+                    </span>{" "}
+                    pada{" "}
+                    {new Date(lembur.tanggal).toLocaleDateString("id-ID")}{" "}
+                    ({lembur.jam_mulai} - {lembur.jam_selesai}) akan{" "}
+                    {setuju ? "disetujui" : "ditolak"}.
+                </>
+            ),
+            confirmLabel: setuju ? "Ya, Setujui" : "Ya, Tolak",
+            variant: setuju ? "success" : "danger",
             // Menggunakan metode PATCH agar standar dengan Approval Cuti
-            router.patch(
-                route("admin.lembur.status", id),
-                {
-                    status_approval: status,
-                },
-                {
-                    preserveScroll: true,
-                },
-            );
-        }
+            onConfirm: () =>
+                router.patch(
+                    route("admin.lembur.status", lembur.id),
+                    {
+                        status_approval: status,
+                        jenis_hari: setuju ? jenisDipilih(lembur) || null : null,
+                    },
+                    {
+                        preserveScroll: true,
+                    },
+                ),
+        });
     };
 
     return (
@@ -116,6 +158,32 @@ export default function AdminIndex({ lemburs }) {
                                                         {lembur.jam_mulai} -{" "}
                                                         {lembur.jam_selesai}
                                                     </span>
+                                                    <br />
+                                                    {lembur.status_approval === "Pending" ? (
+                                                        <select
+                                                            aria-label="Jenis hari lembur"
+                                                            data-jenis-hari={lembur.id}
+                                                            className="mt-1 rounded-md border-gray-300 py-1 text-xs"
+                                                            value={jenisDipilih(lembur)}
+                                                            onChange={(e) => setJenisHari({ ...jenisHari, [lembur.id]: e.target.value })}
+                                                        >
+                                                            {!lembur.jenis_hari && <option value="">-- Jenis hari (otomatis) --</option>}
+                                                            {Object.entries(JENIS_HARI).map(([k, label]) => (
+                                                                <option key={k} value={k}>{label}</option>
+                                                            ))}
+                                                        </select>
+                                                    ) : (
+                                                        <span className="text-xs text-gray-500">{JENIS_HARI[lembur.jenis_hari] ?? "Jenis hari: otomatis"}</span>
+                                                    )}
+                                                    {perkiraanBiaya(lembur) && (
+                                                        <div data-perkiraan-biaya={lembur.id} className="mt-1 text-xs text-gray-600">
+                                                            Perkiraan: {perkiraanBiaya(lembur).jam} ÷ {perkiraanBiaya(lembur).pembagi} × Rp{" "}
+                                                            {Number(perkiraanBiaya(lembur).tarif).toLocaleString("id-ID")} ={" "}
+                                                            <span className="font-semibold text-gray-800">
+                                                                Rp {perkiraanBiaya(lembur).nominal.toLocaleString("id-ID")}
+                                                            </span>
+                                                        </div>
+                                                    )}
                                                 </td>
                                                 <td
                                                     className="px-6 py-4 border-b text-sm text-gray-600 max-w-xs truncate"
@@ -149,11 +217,8 @@ export default function AdminIndex({ lemburs }) {
                                                             <button
                                                                 onClick={() =>
                                                                     handleApproval(
-                                                                        lembur.id,
+                                                                        lembur,
                                                                         "Disetujui",
-                                                                        lembur
-                                                                            .karyawan
-                                                                            ?.nama_lengkap,
                                                                     )
                                                                 }
                                                                 className="bg-green-500 hover:bg-green-600 text-white p-2 rounded shadow transition"
@@ -164,11 +229,8 @@ export default function AdminIndex({ lemburs }) {
                                                             <button
                                                                 onClick={() =>
                                                                     handleApproval(
-                                                                        lembur.id,
+                                                                        lembur,
                                                                         "Ditolak",
-                                                                        lembur
-                                                                            .karyawan
-                                                                            ?.nama_lengkap,
                                                                     )
                                                                 }
                                                                 className="bg-red-500 hover:bg-red-600 text-white p-2 rounded shadow transition"
@@ -192,6 +254,7 @@ export default function AdminIndex({ lemburs }) {
                     </div>
                 </div>
             </div>
+            {dialogKonfirmasi}
         </AuthenticatedLayout>
     );
 }

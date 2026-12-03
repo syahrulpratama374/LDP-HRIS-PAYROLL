@@ -25,7 +25,7 @@ export default function Login({ status, canResetPassword }) {
 
     return (
         <>
-            <Head title="Log in | LDP Portal" />
+            <Head title="Masuk | LDP Portal" />
 
             {/* Container utama: full height */}
             <div className="min-h-screen w-full bg-white font-sans text-[#151031] flex overflow-hidden">
@@ -36,7 +36,7 @@ export default function Login({ status, canResetPassword }) {
                 <div className="hidden lg:block lg:w-1/2 relative bg-[#151031]">
                     <img
                         src={MascotImage}
-                        alt="Eldrim LDP Mascot"
+                        alt="Maskot LDP Eldrim"
                         className="absolute inset-0 w-full h-full object-cover object-center"
                     />
                 </div>
@@ -79,7 +79,7 @@ export default function Login({ status, canResetPassword }) {
                                 <div className="flex items-center justify-center gap-2">
                                     <img 
                                         src={LogoLDP} 
-                                        alt="Icon LDP" 
+                                        alt="Ikon LDP" 
                                         className="h-12 w-12 sm:h-14 sm:w-14 object-contain shrink-0"
                                     />
                                     <span className="text-4xl sm:text-5xl font-black text-[#623695] tracking-tight">
@@ -124,7 +124,7 @@ export default function Login({ status, canResetPassword }) {
                                             autoComplete="username"
                                             isFocused={true}
                                             onChange={(e) => setData("username", e.target.value)}
-                                            placeholder="Enter your username"
+                                            placeholder="Masukkan username Anda"
                                         />
                                     </div>
                                     <InputError message={errors.username} className="mt-1 text-red-500 text-xs ml-1" />
@@ -149,7 +149,7 @@ export default function Login({ status, canResetPassword }) {
                                             className="block w-full h-[48px] sm:h-[52px] pl-11 pr-11 rounded-xl border border-gray-300 bg-white text-gray-800 text-sm focus:border-[#623695] focus:ring-1 focus:ring-[#623695] transition-all placeholder:text-gray-300"
                                             autoComplete="current-password"
                                             onChange={(e) => setData("password", e.target.value)}
-                                            placeholder="Enter your password"
+                                            placeholder="Masukkan password Anda"
                                         />
                                         
                                         <button
@@ -182,7 +182,7 @@ export default function Login({ status, canResetPassword }) {
                                             className="w-[16px] h-[16px] sm:w-[18px] sm:h-[18px] text-[#623695] border-gray-300 rounded shadow-sm focus:ring-[#623695]"
                                         />
                                         <span className="ml-2 text-[12px] sm:text-[13px] font-semibold text-gray-600 group-hover:text-gray-900 transition-colors">
-                                            Remember me
+                                            Ingat saya
                                         </span>
                                     </label>
 
@@ -191,7 +191,7 @@ export default function Login({ status, canResetPassword }) {
                                             href={route("password.request")}
                                             className="text-[12px] sm:text-[13px] font-bold text-[#151031] hover:text-[#F2B300] transition-colors"
                                         >
-                                            Forgot Password?
+                                            Lupa password?
                                         </Link>
                                     )}
                                 </div>
@@ -207,7 +207,7 @@ export default function Login({ status, canResetPassword }) {
                                                 : "bg-transparent border-2 border-[#151031] text-[#151031] hover:bg-[#F2B300] hover:border-transparent hover:text-[#151031] hover:shadow-[0_8px_20px_-6px_rgba(242,179,0,0.5)] active:scale-[0.98]"
                                         }`}
                                     >
-                                        {processing ? "Memproses..." : "Sign In"}
+                                        {processing ? "Memproses..." : "Masuk"}
                                     </button>
                                 </div>
                             </form>
@@ -218,7 +218,7 @@ export default function Login({ status, canResetPassword }) {
                     {/* Footer - Posisi absolute di bawah khusus untuk mobile biar rapi */}
                     <div className="absolute bottom-4 sm:bottom-8 w-full text-center z-10">
                         <p className="text-[10px] sm:text-[11px] font-medium text-gray-400 px-4">
-                            &copy; {new Date().getFullYear()} PT Lintas Data Prima. All rights reserved.
+                            &copy; {new Date().getFullYear()} PT Lintas Data Prima. Hak cipta dilindungi.
                         </p>
                     </div>
 

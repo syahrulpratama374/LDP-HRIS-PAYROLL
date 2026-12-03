@@ -41,6 +41,20 @@ export default function Create() {
         return `${hours} Jam ${mins} Menit`;
     };
 
+    // Jam selesai < jam mulai berarti lintas tengah malam (+1 hari); batas maksimal 12 jam
+    const keMenit = (jam) => {
+        const [h, m] = (jam || "").split(":").map(Number);
+        return Number.isFinite(h) && Number.isFinite(m) ? h * 60 + m : null;
+    };
+    const menitMulai = keMenit(data.jam_mulai);
+    const menitSelesai = keMenit(data.jam_selesai);
+    const lintasHari = menitMulai !== null && menitSelesai !== null && menitSelesai < menitMulai;
+    const durasiMenit =
+        menitMulai !== null && menitSelesai !== null
+            ? (menitSelesai - menitMulai + 24 * 60) % (24 * 60)
+            : null;
+    const durasiTidakValid = durasiMenit !== null && (durasiMenit === 0 || durasiMenit > 12 * 60);
+
     return (
         <AuthenticatedLayout header="Ajukan Lembur">
             <Head title="Ajukan Lembur" />
@@ -135,7 +149,13 @@ export default function Create() {
                                 </div>
                                 {/* Teks Durasi Diperkecil */}
                                 <div className="text-left sm:text-right">
-                                    <span className="text-lg font-bold text-[#2A164E]">{hitungDurasi(data.jam_mulai, data.jam_selesai)}</span>
+                                    <span className={`text-lg font-bold ${durasiTidakValid ? "text-rose-600" : "text-[#2A164E]"}`}>{hitungDurasi(data.jam_mulai, data.jam_selesai)}</span>
+                                    {lintasHari && (
+                                        <p className="text-xs font-semibold text-[#2A164E]/70">+1 hari (lintas tengah malam)</p>
+                                    )}
+                                    {durasiMenit !== null && durasiMenit > 12 * 60 && (
+                                        <p className="text-xs font-semibold text-rose-600">Maksimal 12 jam</p>
+                                    )}
                                 </div>
                             </div>
                         </div>

@@ -16,6 +16,8 @@ class PengajuanLembur extends Model
         'jam_selesai',
         'deskripsi_pekerjaan',
         'status_approval',
+        'jenis_hari',
+        'payroll_id',
     ];
 
     public function karyawan()

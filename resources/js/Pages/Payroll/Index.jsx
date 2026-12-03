@@ -1,8 +1,13 @@
 import React, { useState } from "react";
 import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout";
-import { Head, router, useForm, Link } from "@inertiajs/react";
+import { Head, router, useForm, Link, usePage } from "@inertiajs/react";
+import formatRupiah from "@/Utils/formatRupiah";
+import formatPeriode from "@/Utils/formatPeriode";
+import { useConfirmDialog } from "@/Components/ConfirmDialog";
 
 export default function Index({ payrolls, filters }) {
+    const { flash, errors } = usePage().props;
+    const [dialogKonfirmasi, mintaKonfirmasi] = useConfirmDialog();
     const [bulanTampil, setBulanTampil] = useState(
         filters.bulan || new Date().getMonth() + 1,
     );
@@ -19,14 +24,6 @@ export default function Index({ payrolls, filters }) {
         periode_tahun: new Date().getFullYear(),
     });
 
-    const formatRupiah = (angka) => {
-        return new Intl.NumberFormat("id-ID", {
-            style: "currency",
-            currency: "IDR",
-            minimumFractionDigits: 0,
-        }).format(angka);
-    };
-
     const handleFilter = (e) => {
         e.preventDefault();
         router.get(
@@ -38,32 +35,74 @@ export default function Index({ payrolls, filters }) {
 
     const handleGenerate = (e) => {
         e.preventDefault();
-        if (
-            confirm(
-                `Aksi ini akan menyedot semua data kehadiran, Lembur, SPJ, dan Kasbon Karyawan untuk dikalkulasi menjadi Gaji. Lanjutkan?`,
-            )
-        ) {
-            post(route("admin.payroll.generate"), {
-                onSuccess: () => {
-                    setBulanTampil(data.periode_bulan);
-                    setTahunTampil(data.periode_tahun);
-                    router.get(route("admin.payroll.index"), {
-                        bulan: data.periode_bulan,
-                        tahun: data.periode_tahun,
-                    });
-                },
-            });
-        }
+        mintaKonfirmasi({
+            title: `Generate payroll ${formatPeriode(data.periode_bulan, data.periode_tahun)}?`,
+            message: (
+                <>
+                    Data kehadiran, lembur, SPJ, dan kasbon karyawan akan
+                    dikalkulasi menjadi gaji untuk periode{" "}
+                    <span className="font-bold text-indigo-600">
+                        {formatPeriode(data.periode_bulan, data.periode_tahun)}
+                    </span>
+                    .
+                </>
+            ),
+            confirmLabel: "Ya, Generate",
+            onConfirm: () =>
+                post(route("admin.payroll.generate"), {
+                    onSuccess: () => {
+                        setBulanTampil(data.periode_bulan);
+                        setTahunTampil(data.periode_tahun);
+                        router.get(route("admin.payroll.index"), {
+                            bulan: data.periode_bulan,
+                            tahun: data.periode_tahun,
+                        });
+                    },
+                }),
+        });
     };
 
-    const handleFinalize = (id, nama) => {
-        if (
-            confirm(
-                `Terbitkan slip gaji untuk ${nama}? Karyawan akan bisa melihat dan mengunduh slip PDF di dasbornya.`,
-            )
-        ) {
-            router.post(route("admin.payroll.finalize", id));
-        }
+    const handleFinalize = (payroll) => {
+        const nama = payroll.karyawan.nama_lengkap;
+        mintaKonfirmasi({
+            title: "Terbitkan slip gaji?",
+            message: (
+                <>
+                    Slip gaji{" "}
+                    <span className="font-bold text-indigo-600">{nama}</span>
+                    {payroll.periode_bulan &&
+                        ` periode ${formatPeriode(payroll.periode_bulan, payroll.periode_tahun)}`}{" "}
+                    akan diterbitkan. Karyawan akan bisa melihat dan mengunduh
+                    slip PDF di dasbornya.
+                </>
+            ),
+            confirmLabel: "Ya, Terbitkan",
+            variant: "success",
+            onConfirm: () =>
+                router.post(route("admin.payroll.finalize", payroll.id)),
+        });
+    };
+
+    const handleFinalizeAll = () => {
+        mintaKonfirmasi({
+            title: "Terbitkan semua slip gaji Draft?",
+            message: (
+                <>
+                    Semua slip gaji berstatus Draft pada periode{" "}
+                    <span className="font-bold text-indigo-600">
+                        {formatPeriode(bulanTampil, tahunTampil)}
+                    </span>{" "}
+                    akan diterbitkan sekaligus.
+                </>
+            ),
+            confirmLabel: "Ya, Terbitkan Semua",
+            variant: "success",
+            onConfirm: () =>
+                router.post(route("admin.payroll.finalizeAll"), {
+                    periode_bulan: bulanTampil,
+                    periode_tahun: tahunTampil,
+                }),
+        });
     };
 
     const openDetailModal = (payroll) => {
@@ -83,11 +122,27 @@ export default function Index({ payrolls, filters }) {
 
             <div className="py-12">
                 <div className="max-w-7xl mx-auto sm:px-6 lg:px-8 space-y-6">
+                    {flash?.success && (
+                        <div className="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-md text-sm">
+                            {flash.success}
+                        </div>
+                    )}
+                    {flash?.warning && (
+                        <div className="bg-yellow-50 border border-yellow-300 text-yellow-800 px-4 py-3 rounded-md text-sm">
+                            <strong>Perlu diperiksa:</strong> {flash.warning}
+                        </div>
+                    )}
+                    {(flash?.error || errors?.error) && (
+                        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-md text-sm">
+                            {flash?.error || errors.error}
+                        </div>
+                    )}
+
                     {/* PANEL KENDALI */}
                     <div className="bg-white shadow-sm sm:rounded-lg p-6 flex flex-col md:flex-row justify-between items-center gap-4 border-l-4 border-indigo-600">
                         <form
                             onSubmit={handleFilter}
-                            className="flex items-center space-x-2"
+                            className="flex flex-wrap md:flex-nowrap items-center gap-2"
                         >
                             <span className="text-sm font-medium text-gray-700">
                                 Tampilkan Data:
@@ -116,10 +171,17 @@ export default function Index({ payrolls, filters }) {
                                 Filter
                             </button>
                         </form>
+                        <button
+                            type="button"
+                            onClick={handleFinalizeAll}
+                            className="bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold py-2 px-4 rounded-md"
+                        >
+                            Finalisasi Semua Draft
+                        </button>
 
                         <form
                             onSubmit={handleGenerate}
-                            className="flex items-center space-x-2 bg-indigo-50 p-2 rounded-lg border border-indigo-100"
+                            className="flex flex-wrap md:flex-nowrap items-center gap-2 bg-indigo-50 p-2 rounded-lg border border-indigo-100"
                         >
                             <span className="text-sm font-medium text-indigo-900">
                                 Hitung Otomatis:
@@ -255,9 +317,7 @@ export default function Index({ payrolls, filters }) {
                                                         <button
                                                             onClick={() =>
                                                                 handleFinalize(
-                                                                    p.id,
-                                                                    p.karyawan
-                                                                        .nama_lengkap,
+                                                                    p,
                                                                 )
                                                             }
                                                             className="bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold py-1.5 px-3 rounded shadow transition"
@@ -279,6 +339,8 @@ export default function Index({ payrolls, filters }) {
                     </div>
                 </div>
             </div>
+
+            {dialogKonfirmasi}
 
             {/* Modal Detail Slip Gaji */}
             {showDetailModal && selectedPayroll && (

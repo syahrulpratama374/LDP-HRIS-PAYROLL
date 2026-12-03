@@ -90,6 +90,11 @@ export default function Index({ shifts }) {
                                 {flash.success}
                             </div>
                         )}
+                        {flash?.error && (
+                            <div role="alert" className="mb-4 text-red-700 font-bold text-sm bg-red-50 p-2 rounded">
+                                {flash.error}
+                            </div>
+                        )}
 
                         <form onSubmit={submit} className="space-y-4">
                             <div>

@@ -16,6 +16,28 @@ services:
     networks:
       - ldp-network
 
+  # Worker queue (notifikasi WhatsApp, dll.). Setelah kode berubah: php artisan queue:restart
+  queue:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: ldp-hris-payroll-app
+    container_name: ldp_queue
+    restart: unless-stopped
+    user: www-data
+    working_dir: /var/www
+    command: php artisan queue:work --tries=3 --sleep=3 --max-time=3600
+    volumes:
+      - ./:/var/www
+    environment:
+      - APP_ENV=local
+      - APP_DEBUG=true
+    depends_on:
+      - app
+      - mysql
+    networks:
+      - ldp-network
+
   webserver:
     image: nginx:alpine
     container_name: ldp_webserver

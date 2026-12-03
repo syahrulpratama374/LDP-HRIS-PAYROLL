@@ -1,5 +1,5 @@
 import { usePage, Link, router } from "@inertiajs/react";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import {
     ChevronDown,
     LayoutDashboard,
@@ -55,6 +55,48 @@ function getMenuIcon(menu) {
     return Home;
 }
 
+/**
+ * Tentukan satu route_name menu yang aktif untuk route saat ini.
+ * 1. Kecocokan persis didahulukan.
+ * 2. Jika tidak ada, cocokkan prefix (route_name menu tanpa segmen terakhir,
+ *    mis. "karyawan.index" -> "karyawan.") dan pilih prefix terpanjang.
+ *    Jika seri, utamakan menu berakhiran ".index", lalu urutan menu paling atas.
+ */
+function tentukanMenuAktif(currentRouteName, menus) {
+    if (!currentRouteName) return null;
+
+    const daftar = [];
+    menus.forEach((menu) => {
+        if (menu.route_name) daftar.push(menu.route_name);
+        (menu.children || []).forEach((child) => {
+            if (child.route_name) daftar.push(child.route_name);
+        });
+    });
+
+    if (daftar.includes(currentRouteName)) return currentRouteName;
+
+    let terbaik = null;
+    let panjangTerbaik = -1;
+    daftar.forEach((nama) => {
+        const titik = nama.lastIndexOf(".");
+        if (titik <= 0) return;
+        const prefix = nama.slice(0, titik);
+        if (!currentRouteName.startsWith(prefix + ".")) return;
+
+        const lebihPanjang = prefix.length > panjangTerbaik;
+        const seriTapiIndex =
+            prefix.length === panjangTerbaik &&
+            nama.endsWith(".index") &&
+            !terbaik.endsWith(".index");
+        if (lebihPanjang || seriTapiIndex) {
+            terbaik = nama;
+            panjangTerbaik = prefix.length;
+        }
+    });
+
+    return terbaik;
+}
+
 export default function AuthenticatedLayout({
     user: propUser,
     header,
@@ -63,48 +105,43 @@ export default function AuthenticatedLayout({
     const page = usePage();
     const { auth } = page.props;
     const user = propUser || auth?.user;
-    const rawMenus = auth?.menus || [];
+    const authMenus = auth?.menus;
 
-    // LOGIKA FILTER MENU (TIDAK DIUBAH SAMA SEKALI)
-    const userDeptKode = (
-        user?.karyawan?.departemen?.kode_departemen || ""
-    ).toUpperCase();
-    const userDeptName = (
-        user?.karyawan?.departemen?.nama_departemen || ""
-    ).toLowerCase();
-    const userRoleName = user?.role?.nama_role || "";
+    // Menu sudah disaring di server (HandleInertiaRequests), termasuk "Monitoring IT Ticket"
+    // yang hanya dikirim ke penangan tiket (Gate `tangani-it-ticket`).
+    // Di-memo agar referensinya stabil; tanpa ini effect submenu di bawah berjalan tiap render (loop)
+    const menus = useMemo(() => authMenus || [], [authMenus]);
 
-    const isSupportTeam =
-        userRoleName === "Admin" ||
-        ["IT", "GA", "HC", "HR"].includes(userDeptKode) ||
-        userDeptName.includes("information technology") ||
-        userDeptName.includes("general affair") ||
-        userDeptName.includes("human capital") ||
-        userDeptName.includes("human resource") ||
-        userDeptName === "it" ||
-        userDeptName === "ga" ||
-        userDeptName === "hc";
-
-    const menus = rawMenus
-        .map((menu) => {
-            const initialChildCount = menu.children ? menu.children.length : 0;
-            if (initialChildCount === 0)
-                return { ...menu, _hadChildren: false };
-            const filteredChildren = menu.children.filter((child) => {
-                if (child.route_name === "admin.ticket.index" && !isSupportTeam)
-                    return false;
-                return true;
-            });
-            return { ...menu, children: filteredChildren, _hadChildren: true };
-        })
-        .filter((menu) => {
-            if (menu._hadChildren && menu.children.length === 0) return false;
-            return true;
-        });
+    // Satu-satunya menu yang dianggap aktif (string, jadi aman sebagai dependensi effect)
+    const currentRouteName = route().current();
+    const activeRouteName = useMemo(
+        () => tentukanMenuAktif(currentRouteName, menus),
+        [currentRouteName, menus],
+    );
 
     const isMobile = typeof window !== "undefined" && window.innerWidth < 768;
     const [isCollapsed, setIsCollapsed] = useState(isMobile);
     const [openSubmenus, setOpenSubmenus] = useState({});
+    // Layar di bawah breakpoint md (768px): sidebar disembunyikan dan dibuka sebagai overlay lewat tombol ☰
+    const [layarHp, setLayarHp] = useState(isMobile);
+
+    useEffect(() => {
+        const mq = window.matchMedia("(max-width: 767.98px)");
+        const perbarui = () => setLayarHp(mq.matches);
+        perbarui();
+        mq.addEventListener("change", perbarui);
+        return () => mq.removeEventListener("change", perbarui);
+    }, []);
+
+    // Esc menutup overlay sidebar di HP (desktop tidak terpengaruh)
+    useEffect(() => {
+        if (!layarHp || isCollapsed) return;
+        const tutupDenganEsc = (e) => {
+            if (e.key === "Escape") setIsCollapsed(true);
+        };
+        window.addEventListener("keydown", tutupDenganEsc);
+        return () => window.removeEventListener("keydown", tutupDenganEsc);
+    }, [layarHp, isCollapsed]);
 
     useEffect(() => {
         const activeSubmenus = {};
@@ -112,13 +149,19 @@ export default function AuthenticatedLayout({
             if (menu.children && menu.children.length > 0) {
                 const hasActiveChild = menu.children.some(
                     (child) =>
-                        child.route_name && route().current(child.route_name),
+                        child.route_name &&
+                        child.route_name === activeRouteName,
                 );
                 if (hasActiveChild) activeSubmenus[menu.id] = true;
             }
         });
-        setOpenSubmenus((prev) => ({ ...prev, ...activeSubmenus }));
-    }, [page.url, menus]);
+        // Guard: jangan buat objek baru (dan render ulang) jika submenu aktif sudah terbuka semua
+        setOpenSubmenus((prev) =>
+            Object.keys(activeSubmenus).every((id) => prev[id])
+                ? prev
+                : { ...prev, ...activeSubmenus },
+        );
+    }, [page.url, menus, activeRouteName]);
 
     const prevUrlRef = useRef(page.url);
     useEffect(() => {
@@ -129,6 +172,10 @@ export default function AuthenticatedLayout({
     }, [page.url]);
 
     const toggleSidebar = () => setIsCollapsed((v) => !v);
+    // Memilih menu di HP selalu menutup overlay, termasuk bila URL-nya sama dengan halaman saat ini
+    const tutupDiHp = () => {
+        if (layarHp) setIsCollapsed(true);
+    };
     const toggleSubmenu = (menuId) => {
         setOpenSubmenus((prev) => ({ ...prev, [menuId]: !prev[menuId] }));
     };
@@ -152,10 +199,14 @@ export default function AuthenticatedLayout({
             `}</style>
 
             {/* ================= SIDEBAR ================= */}
+            {/* Di bawah md: tersembunyi saat diciutkan, overlay tetap (fixed) saat dibuka. Di md ke atas: sama seperti sebelumnya */}
             <aside
+                id="sidebar-utama"
                 className={`${
-                    isCollapsed ? "w-20" : "absolute z-50 w-64 md:relative"
-                } h-full flex shrink-0 flex-col bg-[#2A164E] text-white transition-[width] duration-300 ease-in-out`}
+                    isCollapsed
+                        ? "hidden w-20 md:flex"
+                        : "fixed inset-y-0 left-0 z-50 flex w-64 md:relative"
+                } h-full shrink-0 flex-col bg-[#2A164E] text-white transition-[width] duration-300 ease-in-out`}
             >
                 {/* HEADER LOGO */}
                 <div className="relative flex h-16 shrink-0 items-center border-b border-white/10 px-4">
@@ -175,6 +226,7 @@ export default function AuthenticatedLayout({
                     <button
                         type="button"
                         onClick={toggleSidebar}
+                        aria-label={isCollapsed ? "Lebarkan sidebar" : "Ciutkan sidebar"}
                         className={`absolute top-1/2 -translate-y-1/2 rounded-lg p-2 text-white/60 transition-colors hover:bg-white/10 hover:text-white ${
                             isCollapsed ? "right-4" : "right-3"
                         }`}
@@ -197,8 +249,8 @@ export default function AuthenticatedLayout({
 
                         if (!hasChildren) {
                             const isCurrent =
-                                menu.route_name &&
-                                route().current(menu.route_name);
+                                !!menu.route_name &&
+                                menu.route_name === activeRouteName;
                             return (
                                 <Link
                                     key={menu.id}
@@ -208,6 +260,8 @@ export default function AuthenticatedLayout({
                                             : "#"
                                     }
                                     title={isCollapsed ? menu.title : ""}
+                                    aria-current={isCurrent ? "page" : undefined}
+                                    onClick={tutupDiHp}
                                     className={`group flex items-center gap-3 overflow-hidden rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
                                         isCurrent
                                             ? "bg-white/10 text-[#F3B817]"
@@ -262,10 +316,9 @@ export default function AuthenticatedLayout({
                                         <div className="mt-1 ml-5 space-y-0.5 border-l border-white/10 py-1 pl-3">
                                             {menu.children.map((child) => {
                                                 const isChildCurrent =
-                                                    child.route_name &&
-                                                    route().current(
-                                                        child.route_name,
-                                                    );
+                                                    !!child.route_name &&
+                                                    child.route_name ===
+                                                        activeRouteName;
                                                 return (
                                                     <Link
                                                         key={child.id}
@@ -276,6 +329,12 @@ export default function AuthenticatedLayout({
                                                                   )
                                                                 : "#"
                                                         }
+                                                        aria-current={
+                                                            isChildCurrent
+                                                                ? "page"
+                                                                : undefined
+                                                        }
+                                                        onClick={tutupDiHp}
                                                         className={`block truncate rounded-lg px-2 py-1.5 text-[13px] transition-colors ${
                                                             isChildCurrent
                                                                 ? "text-[#F3B817] font-semibold"
@@ -311,10 +370,11 @@ export default function AuthenticatedLayout({
             </aside>
 
             {/* Backdrop Mobile */}
-            {isMobile && !isCollapsed && (
+            {layarHp && !isCollapsed && (
                 <div
                     className="fixed inset-0 z-40 bg-black/50 md:hidden"
                     onClick={() => setIsCollapsed(true)}
+                    aria-hidden="true"
                 />
             )}
 
@@ -324,8 +384,12 @@ export default function AuthenticatedLayout({
                 <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between border-b border-gray-200 bg-white px-4 sm:px-6 lg:px-8">
                     <div className="flex items-center gap-3">
                         <button
+                            type="button"
                             onClick={toggleSidebar}
-                            className="md:hidden text-gray-500 hover:text-[#2A164E]"
+                            aria-label="Buka menu"
+                            aria-controls="sidebar-utama"
+                            aria-expanded={!isCollapsed}
+                            className="shrink-0 md:hidden text-gray-500 hover:text-[#2A164E]"
                         >
                             <Menu className="h-6 w-6" />
                         </button>
