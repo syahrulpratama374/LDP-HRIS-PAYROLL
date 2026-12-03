@@ -351,13 +351,19 @@ class KaryawanController extends Controller
 
         DB::beginTransaction();
         try {
-            // Update akun user
+            // Update akun user. Username hanya ikut NIK bila NIK berubah DAN username lama = NIK lama
+            // (username otomatis); username buatan manual (mis. hakim, staff.hc1) tidak pernah ditimpa.
             $user = User::findOrFail($karyawan->user_id);
+            $usernameLama = $user->username;
+            $usernameBaru = $this->usernameSetelahEdit($usernameLama, $karyawan->nik_internal, $validated['nik_internal']);
             $user->update([
                 'name' => $validated['nama_lengkap'],
-                'username' => $validated['nik_internal'],
+                'username' => $usernameBaru,
                 'email' => $validated['email_kantor'],
             ]);
+            if ($usernameBaru !== $usernameLama) {
+                $this->catatGantiUsername($request, $karyawan, $usernameLama, $usernameBaru);
+            }
 
             // Update Biodata Karyawan
             $karyawan->update([
@@ -611,6 +617,24 @@ class KaryawanController extends Controller
 
             return back()->withErrors(['error' => 'Gagal memperbarui gaji: '.$e->getMessage()]);
         }
+    }
+
+    /** Username baru: ikut NIK baru hanya bila NIK berubah dan username lama adalah NIK lama. */
+    private function usernameSetelahEdit(?string $usernameLama, ?string $nikLama, string $nikBaru): ?string
+    {
+        return $nikBaru !== $nikLama && $usernameLama === $nikLama ? $nikBaru : $usernameLama;
+    }
+
+    private function catatGantiUsername(Request $request, Karyawan $karyawan, ?string $lama, ?string $baru): void
+    {
+        AuditTrail::create([
+            'user_id' => $request->user()->id,
+            'modul' => 'Akun Pengguna',
+            'aksi' => AuditTrail::potongAksi("Ubah Username: {$karyawan->nama_lengkap} ({$lama} → {$baru})"),
+            'data_lama' => json_encode(['username' => $lama], JSON_UNESCAPED_UNICODE),
+            'data_baru' => json_encode(['username' => $baru], JSON_UNESCAPED_UNICODE),
+            'waktu' => now(),
+        ]);
     }
 
     /**

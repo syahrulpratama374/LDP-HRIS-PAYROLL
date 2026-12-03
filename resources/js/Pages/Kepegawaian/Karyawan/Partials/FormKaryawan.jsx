@@ -765,8 +765,9 @@ export default function FormKaryawan({
                         <Info className="mt-0.5 h-4 w-4 shrink-0" />
                         {isEdit ? (
                             <p>
-                                Hak akses (role) akun login tidak diubah dari form ini. Perubahan NIK dan email ikut
-                                memperbarui username dan email akun.
+                                Hak akses (role) akun login tidak diubah dari form ini. Email kantor ikut memperbarui
+                                email akun. Username hanya ikut NIK bila username masih sama dengan NIK lama; username
+                                buatan manual tidak diubah.
                             </p>
                         ) : (
                             <p>
