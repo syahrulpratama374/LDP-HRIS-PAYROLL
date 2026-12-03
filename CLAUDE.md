@@ -25,7 +25,7 @@ php artisan ldp:daily-automation   # scheduled daily 00:00 (routes/console.php)
 php artisan ai:snapshot            # regenerates AI_CONTEXT.md (dir tree, routes, live DB schema)
 ```
 
-Docker: `docker-compose up` brings up `app` (php-fpm), nginx on :8000, MySQL 8 (`ldp_hris_payroll`, root/root), Redis, and a Vite container on :5173. The local `.env` uses `DB_HOST=mysql`, so artisan commands touching the DB must run inside the `app` container (`docker exec -it ldp_app php artisan ...`). Tests use in-memory SQLite (phpunit.xml). The suite has 552 tests (459 test methods in 66 files, as of 2026-12-02): Breeze auth/profile plus feature tests under `tests/Feature/{Kepegawaian,Keuangan,Persuratan,Sistem,Spj}` (WhatsApp tests in `tests/Feature/Sistem/WhatsApp`), `DashboardTest`, and unit tests in `tests/Unit`.
+Docker: `docker-compose up` brings up `app` (php-fpm), nginx on :8000, MySQL 8 (`ldp_hris_payroll`, root/root), Redis, and a Vite container on :5173. The local `.env` uses `DB_HOST=mysql`, so artisan commands touching the DB must run inside the `app` container (`docker exec -it ldp_app php artisan ...`). Tests use in-memory SQLite (phpunit.xml). The suite has 666 tests (528 test methods in 76 files, as of 2026-12-03): Breeze auth/profile plus feature tests under `tests/Feature/{Kepegawaian,Keuangan,Persuratan,Sistem,Spj}` (WhatsApp tests in `tests/Feature/Sistem/WhatsApp`), `DashboardTest`, and unit tests in `tests/Unit`.
 
 `AI_CONTEXT.md` contains a generated dump of every table's columns — check it for schema before reading migrations (regenerate with `ai:snapshot` if stale).
 
@@ -50,7 +50,8 @@ Docker: `docker-compose up` brings up `app` (php-fpm), nginx on :8000, MySQL 8 (
 - Changes are logged to `AuditTrail` from controllers explicitly (no observer).
 
 ### Payroll
-`PayrollController@generate` builds `Payroll` + `DetailPayroll` rows per active karyawan per month/year inside a transaction, from `MasterKomponenPayroll`, PTKP, attendance lateness, approved overtime and loan installments (`CicilanPinjaman`). Only `Draft` payrolls are regenerated; `finalize` makes them immutable.
+`PayrollController@generate` delegates to `App\Services\Payroll\PayrollCalculator`, which builds `Payroll` + `DetailPayroll` rows per active karyawan per month/year inside a transaction, from `MasterKomponenPayroll`, PTKP, `MasterPotonganAbsensi` (`PotonganAbsensiCalculator`), BPJS (`BpjsCalculator`), PPh 21 TER (`Pph21TerCalculator`), approved overtime (`LemburCalculator`) and loan installments (`CicilanPinjaman`); employees leaving mid-month are prorated. Only `Draft` payrolls are regenerated; `finalize` (`PayrollFinalizer`) makes them immutable. The PDF slip layout comes from `SusunanSlipGaji`.
+- Overtime method is the `lembur_metode` setting: `flat`, `kepmenaker`, or `tarif_tetap` (company rates per `pengajuan_lemburs.jenis_hari`, set by `JenisHariLembur` and correctable by the approver). `tarif_tetap` pays in month N the approved overtime up to the end of month N−1 that is not yet paid; `pengajuan_lemburs.payroll_id` marks which payroll paid it (every method sets it) so regenerating or switching methods never pays twice. `lembur_mulai_periode` (YYYY-MM) is the cut-over month and must be set before switching to `tarif_tetap` in production.
 
 ### Runtime settings
 `Pengaturan` is a key/value table (`kunci`/`nilai`) read at runtime for business parameters (e.g. `denda_terlambat`, `tarif_lembur_per_jam`). `PengaturanController@index` sends **all** rows to props, so never store secrets there.
