@@ -309,6 +309,9 @@ class KaryawanController extends Controller
             'nama_kontak_darurat' => 'required|string|max:150',
             'no_telp_darurat' => 'required|string|max:20',
             'status_aktif' => 'required|boolean',
+            // Tanggal & alasan non-aktif wajib saat menonaktifkan; dipakai prorata gaji bulan terakhir
+            'tgl_non_aktif' => [Rule::requiredIf(fn () => ! $request->boolean('status_aktif')), 'nullable', 'date', 'after_or_equal:tgl_bergabung'],
+            'alasan_non_aktif' => [Rule::requiredIf(fn () => ! $request->boolean('status_aktif')), 'nullable', 'string', 'max:255'],
 
             // FIX 2: Tambahkan validasi untuk form dinamis Keluarga
             'keluargas' => 'nullable|array',
@@ -328,7 +331,11 @@ class KaryawanController extends Controller
             // Centang "Hapus nilai ini" untuk data sensitif opsional (KTP wajib, tidak bisa dihapus)
             'hapus_sensitif' => 'nullable|array',
             'hapus_sensitif.*' => [Rule::in(self::SENSITIF_BOLEH_DIHAPUS)],
-        ], $this->pesanKeunikan());
+        ], $this->pesanKeunikan() + [
+            'tgl_non_aktif.required' => 'Tanggal non-aktif wajib diisi saat menonaktifkan karyawan.',
+            'tgl_non_aktif.after_or_equal' => 'Tanggal non-aktif tidak boleh sebelum tanggal bergabung.',
+            'alasan_non_aktif.required' => 'Alasan non-aktif wajib diisi saat menonaktifkan karyawan.',
+        ]);
 
         // GATEKEEPER EXIT CLEARANCE (Tetap dipertahankan)
         if ($karyawan->status_aktif == true && $validated['status_aktif'] == false) {
@@ -375,6 +382,9 @@ class KaryawanController extends Controller
                 'nama_kontak_darurat' => $validated['nama_kontak_darurat'],
                 'no_telp_darurat' => $validated['no_telp_darurat'],
                 'status_aktif' => $validated['status_aktif'],
+                // Aktif kembali = tanggal & alasan non-aktif dikosongkan
+                'tgl_non_aktif' => $validated['status_aktif'] ? null : $validated['tgl_non_aktif'],
+                'alasan_non_aktif' => $validated['status_aktif'] ? null : $validated['alasan_non_aktif'],
             ] + $this->dataSensitifDariForm($validated));
 
             // Keluarga: baris lama di-update di tempat (id & riwayat tetap), baris baru dibuat,

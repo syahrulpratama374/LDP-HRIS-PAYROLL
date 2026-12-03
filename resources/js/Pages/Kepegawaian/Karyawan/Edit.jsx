@@ -42,6 +42,8 @@ export default function Edit({
         no_bpjs_ketenagakerjaan: "",
         hapus_sensitif: [],
         status_aktif: karyawan.status_aktif === 1 || karyawan.status_aktif === true,
+        tgl_non_aktif: karyawan.tgl_non_aktif ? String(karyawan.tgl_non_aktif).substring(0, 10) : "",
+        alasan_non_aktif: karyawan.alasan_non_aktif || "",
 
         // Hanya field form yang dikirim; id dipakai server untuk meng-update baris lama di tempat
         keluargas: (karyawan.keluargas || []).map((k) => ({

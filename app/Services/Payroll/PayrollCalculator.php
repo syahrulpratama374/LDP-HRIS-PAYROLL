@@ -45,8 +45,10 @@ class PayrollCalculator
         $aturanPotongan = $sumberPotongan === 'lama' ? collect() : MasterPotonganAbsensi::where('is_aktif', true)->get();
 
         return DB::transaction(function () use ($bulan, $tahun, $awal, $akhir, $cfg, $metodeLembur, $sumberPotongan, $aturanPotongan) {
+            // Aktif, atau non-aktif dengan tanggal non-aktif di periode ini (gaji bulan terakhir diprorata)
             $karyawans = Karyawan::with(['jabatan', 'golongan', 'ptkp'])
-                ->where('status_aktif', true)
+                ->where(fn ($q) => $q->where('status_aktif', true)
+                    ->orWhereBetween('tgl_non_aktif', [$awal->toDateString(), $akhir->toDateString()]))
                 ->where(fn ($q) => $q->whereNull('tgl_bergabung')->orWhere('tgl_bergabung', '<=', $akhir->toDateString()))
                 ->get();
             $ids = $karyawans->pluck('id');
@@ -126,7 +128,7 @@ class PayrollCalculator
                 // ---- Pemasukan tetap (prorata untuk karyawan masuk tengah bulan) ----
                 $gajiPenuh = (float) (($riwayatGaji[$k->id] ?? collect())->last()->nominal_gaji_pokok ?? $k->golongan->gaji_pokok ?? 0);
                 $tunjanganPenuh = (float) ($k->jabatan->tunjangan ?? 0);
-                $faktor = $this->faktorProrata($k->tgl_bergabung, $awal);
+                $faktor = $this->faktorProrata($k->tgl_bergabung, $k->tgl_non_aktif, $awal);
                 $gajiPokok = round($gajiPenuh * $faktor);
                 $tunjanganJabatan = round($tunjanganPenuh * $faktor);
 
@@ -211,7 +213,9 @@ class PayrollCalculator
                     CicilanPinjaman::whereIn('id', $cicilanKaryawan->pluck('id'))->update(['payroll_id' => $payroll->id]);
                 }
 
-                $iuran = $this->bpjs->hitung($upahTetap, $cfg);
+                // Iuran BPJS dari upah PENUH walau gaji diprorata (Q15, menunggu konfirmasi Finance; 0 = ikut prorata)
+                $upahBpjs = $cfg['bpjs_dasar_penuh_saat_prorata'] ? $gajiPenuh + $tunjanganPenuh : $upahTetap;
+                $iuran = $this->bpjs->hitung($upahBpjs, $cfg);
                 $brutoPajak += $iuran['premi_bruto'];
                 $potongan += $iuran['total_karyawan'];
                 $tambah('Iuran BPJS JHT ('.$this->angka($cfg['bpjs_jht_karyawan']).'%)', 'Potongan', $iuran['jht'], 'BPJS-JHT');
@@ -291,19 +295,21 @@ class PayrollCalculator
             : [];
     }
 
-    /** Porsi hari kerja bagi karyawan yang bergabung di tengah bulan periode ini (hari kalender). */
-    private function faktorProrata($tglBergabung, Carbon $awalBulan): float
+    /**
+     * Porsi hari kalender yang dibayar pada periode ini: dari tanggal bergabung (bila di bulan ini) sampai
+     * tanggal non-aktif (bila di bulan ini). (min(keluar, akhir) − max(masuk, awal) + 1) / jumlah hari bulan.
+     */
+    private function faktorProrata($tglBergabung, $tglNonAktif, Carbon $awalBulan): float
     {
-        if (! $tglBergabung) {
-            return 1.0;
-        }
-        $masuk = Carbon::parse($tglBergabung)->startOfDay();
-        if ($masuk->lte($awalBulan)) {
-            return 1.0;
-        }
-        $hariBulan = $awalBulan->daysInMonth;
+        $akhirBulan = $awalBulan->copy()->endOfMonth()->startOfDay();
+        $mulai = $tglBergabung ? Carbon::parse($tglBergabung)->startOfDay()->max($awalBulan) : $awalBulan->copy();
+        $selesai = $tglNonAktif ? Carbon::parse($tglNonAktif)->startOfDay()->min($akhirBulan) : $akhirBulan;
 
-        return ($hariBulan - $masuk->day + 1) / $hariBulan;
+        if ($mulai->gt($selesai)) {
+            return 0.0;
+        }
+
+        return ($mulai->diffInDays($selesai) + 1) / $awalBulan->daysInMonth;
     }
 
     private function angka(float $n): string
@@ -323,6 +329,7 @@ class PayrollCalculator
             'bpjs_batas_upah_jp' => 10547400, 'bpjs_batas_upah_kes' => 12000000,
             'biaya_jabatan_persen' => 5, 'biaya_jabatan_maks_tahunan' => 6000000,
             'jam_kerja_per_hari' => 8,
+            'bpjs_dasar_penuh_saat_prorata' => 1,
         ];
         $tersimpan = Pengaturan::whereIn('kunci', array_keys($default))->pluck('nilai', 'kunci');
 

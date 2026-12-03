@@ -41,6 +41,8 @@ const LABEL = {
     ptkp_id: "Status PTKP",
     tgl_bergabung: "Tanggal Bergabung",
     status_aktif: "Status Karyawan",
+    tgl_non_aktif: "Tanggal Non-Aktif",
+    alasan_non_aktif: "Alasan Non-Aktif",
     no_ktp: "No. KTP",
     npwp: "NPWP",
     no_rek_bca: "No. Rekening BCA",
@@ -742,6 +744,22 @@ export default function FormKaryawan({
                                     <option value="false">Non-Aktif / Resign</option>
                                 </select>
                             </Field>
+                        )}
+                        {isEdit && !data.status_aktif && (
+                            <>
+                                <Field
+                                    name="tgl_non_aktif"
+                                    label="Tanggal Non-Aktif (hari terakhir bekerja)"
+                                    wajib
+                                    error={errors.tgl_non_aktif}
+                                    bantuan="Gaji bulan terakhir dihitung per hari kalender sampai tanggal ini."
+                                >
+                                    <TextInput {...props("tgl_non_aktif")} type="date" className={kelasInput("tgl_non_aktif")} />
+                                </Field>
+                                <Field name="alasan_non_aktif" label="Alasan Non-Aktif" wajib error={errors.alasan_non_aktif}>
+                                    <TextInput {...props("alasan_non_aktif")} maxLength={255} className={kelasInput("alasan_non_aktif")} />
+                                </Field>
+                            </>
                         )}
                     </div>
                     <div className="mt-5 flex gap-3 rounded-lg border border-blue-100 bg-blue-50 p-3 text-xs text-blue-800 sm:text-sm">

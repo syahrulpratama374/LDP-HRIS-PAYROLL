@@ -163,6 +163,11 @@ class PengaturanSeeder extends Seeder
                 'keterangan' => 'Jam kerja per hari; gaji per jam = gaji harian / nilai ini (potongan absensi per jam/menit).',
             ],
             [
+                'kunci' => 'bpjs_dasar_penuh_saat_prorata',
+                'nilai' => '1',
+                'keterangan' => 'Iuran BPJS dihitung dari upah penuh walau gaji diprorata (karyawan masuk/keluar tengah bulan): 1 = ya, 0 = ikut prorata. Menunggu konfirmasi Finance (Q15).',
+            ],
+            [
                 'kunci' => 'nama_hc_manager',
                 'nilai' => '',
                 'keterangan' => 'Nama penanda tangan "HC Manager" di slip gaji (kosong = garis tanda tangan tanpa nama).',
