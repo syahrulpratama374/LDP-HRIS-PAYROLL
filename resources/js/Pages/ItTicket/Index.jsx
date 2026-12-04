@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Head, useForm, usePage } from "@inertiajs/react";
 import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout";
+import DialogAlasan from "@/Components/Persuratan/DialogAlasan";
 
 export default function Index({ tickets }) {
     const { data, setData, post, processing, errors, reset } = useForm({
@@ -14,6 +15,18 @@ export default function Index({ tickets }) {
     const { flash } = usePage().props;
     // Input berkas tidak terkendali: dipasang ulang setelah berhasil agar nama berkas lama tidak tampil
     const [kunciBerkas, setKunciBerkas] = useState(0);
+    const [aksiBatal, setAksiBatal] = useState(null);
+
+    const mintaBatalkan = (t) =>
+        setAksiBatal({
+            judul: "Batalkan tiket?",
+            keterangan: `Tiket "${t.judul}" akan berstatus Dibatalkan dan tidak dapat diproses lagi. Bila kendala muncul lagi, buat tiket baru.`,
+            label: "Batalkan Tiket",
+            url: route("ticket.batalkan", t.id),
+            field: "alasan",
+            wajib: false,
+            placeholder: "Mis. kendala sudah teratasi sendiri",
+        });
 
     const handleSubmit = (e) => {
         e.preventDefault();
@@ -193,6 +206,9 @@ export default function Index({ tickets }) {
                                     <option value="Akun">
                                         Akun / Akses Login
                                     </option>
+                                    <option value="Lainnya">
+                                        Lainnya (jelaskan di deskripsi)
+                                    </option>
                                 </select>
                             </div>
 
@@ -204,6 +220,7 @@ export default function Index({ tickets }) {
 
                                 <textarea
                                     rows="3"
+                                    maxLength={5000}
                                     value={data.deskripsi}
                                     onChange={(e) =>
                                         setData("deskripsi", e.target.value)
@@ -383,6 +400,15 @@ export default function Index({ tickets }) {
                                                             Lihat lampiran
                                                         </a>
                                                     )}
+                                                    {t.boleh_batalkan && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => mintaBatalkan(t)}
+                                                            className="text-[10px] font-semibold text-rose-600 underline hover:text-rose-800"
+                                                        >
+                                                            Batalkan tiket
+                                                        </button>
+                                                    )}
                                                 </div>
                                             </div>
 
@@ -496,6 +522,15 @@ export default function Index({ tickets }) {
                                                             Lihat lampiran
                                                         </a>
                                                     )}
+                                                    {t.boleh_batalkan && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => mintaBatalkan(t)}
+                                                            className="text-[10px] font-semibold text-rose-600 underline hover:text-rose-800"
+                                                        >
+                                                            Batalkan tiket
+                                                        </button>
+                                                    )}
                                                 </td>
 
                                                 <td className="px-5 py-3">
@@ -545,6 +580,8 @@ export default function Index({ tickets }) {
                     </div>
                 </div>
             </div>
+
+            <DialogAlasan aksi={aksiBatal} onClose={() => setAksiBatal(null)} />
         </AuthenticatedLayout>
     );
 }

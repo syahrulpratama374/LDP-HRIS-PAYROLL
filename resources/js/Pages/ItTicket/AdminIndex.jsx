@@ -1,6 +1,19 @@
 import React, { useState } from "react";
 import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout";
 import { Head, useForm } from "@inertiajs/react";
+import PesanFlash from "@/Components/PesanFlash";
+
+/** Status tujuan per status tiket (sama dengan ItTicket::TRANSISI di server). */
+const TRANSISI = {
+    Pending: ["Diproses", "Selesai", "Ditolak"],
+    Diproses: ["Diproses", "Selesai", "Ditolak"],
+};
+
+const LABEL_STATUS = {
+    Diproses: "Diproses (Sedang Dikerjakan)",
+    Selesai: "Selesai (Sudah Diperbaiki, 100%)",
+    Ditolak: "Ditolak (Tidak Valid)",
+};
 
 export default function AdminIndex({ tickets }) {
     // State untuk menyimpan seluruh objek tiket yang dipilih (agar bisa membaca riwayatnya)
@@ -8,7 +21,7 @@ export default function AdminIndex({ tickets }) {
     const [isModalOpen, setIsModalOpen] = useState(false);
 
     // Form handler Inertia (TAMBAHAN: 'catatan' wajib ada karena diminta oleh Controller)
-    const { data, setData, post, processing, reset, errors } = useForm({
+    const { data, setData, post, processing, reset, errors, clearErrors } = useForm({
         status: "",
         persentase_progress: 0,
         catatan: "",
@@ -18,7 +31,7 @@ export default function AdminIndex({ tickets }) {
     const openModal = (ticket) => {
         setSelectedTicket(ticket);
         setData({
-            status: ticket.status !== 'Pending' ? ticket.status : 'Diproses', // Otomatis ubah ke Diproses jika baru disentuh
+            status: "Diproses", // Tiket Pending yang baru disentuh otomatis Diproses
             persentase_progress: ticket.persentase_progress,
             catatan: "", // Kosongkan catatan setiap kali buka modal
         });
@@ -28,8 +41,20 @@ export default function AdminIndex({ tickets }) {
     // Fungsi menutup Modal
     const closeModal = () => {
         setIsModalOpen(false);
-        setTimeout(() => setSelectedTicket(null), 300); // Tunggu animasi tutup selesai
+        // Langsung dikosongkan: modal tidak beranimasi, dan timeout membuat modal yang dibuka ulang segera tertutup sendiri
+        setSelectedTicket(null);
         reset();
+        clearErrors();
+    };
+
+    // Selesai = 100 %, Ditolak = progres tetap; slider hanya untuk Diproses (tidak boleh turun, maks. 99)
+    const pilihStatus = (status) => {
+        setData((d) => ({
+            ...d,
+            status,
+            persentase_progress:
+                status === "Selesai" ? 100 : selectedTicket.persentase_progress,
+        }));
     };
 
     // Fungsi Submit Form dari dalam Modal
@@ -60,6 +85,7 @@ export default function AdminIndex({ tickets }) {
 
             <div className="py-12">
                 <div className="max-w-7xl mx-auto sm:px-6 lg:px-8">
+                    <PesanFlash />
                     <div className="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">
                         <div className="overflow-x-auto">
                             <table className="min-w-full bg-white border border-gray-200">
@@ -120,9 +146,11 @@ export default function AdminIndex({ tickets }) {
                                                 <td className="px-6 py-4 border-b text-center">
                                                     <button
                                                         onClick={() => openModal(t)}
-                                                        className="bg-gray-800 hover:bg-black text-white text-xs font-bold py-2 px-4 rounded shadow transition"
+                                                        className={t.boleh_tangani
+                                                            ? "bg-gray-800 hover:bg-black text-white text-xs font-bold py-2 px-4 rounded shadow transition"
+                                                            : "bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold py-2 px-4 rounded transition"}
                                                     >
-                                                        Tindak Lanjut
+                                                        {t.boleh_tangani ? "Tindak Lanjut" : "Lihat Riwayat"}
                                                     </button>
                                                 </td>
                                             </tr>
@@ -154,6 +182,11 @@ export default function AdminIndex({ tickets }) {
                                         <div className="absolute -left-[21px] top-1 h-3 w-3 rounded-full bg-indigo-500 border-2 border-white" />
                                         <div className="flex items-center gap-2 text-xs font-bold text-gray-700">
                                             {formatWaktu(riwayat.created_at)}
+                                            {riwayat.status_baru && riwayat.status_baru !== riwayat.status_sebelumnya && (
+                                                <span className="rounded bg-amber-100 text-amber-800 px-1.5 py-0.5 text-[10px]">
+                                                    {riwayat.status_sebelumnya ? `${riwayat.status_sebelumnya} ➔ ` : ""}{riwayat.status_baru}
+                                                </span>
+                                            )}
                                             <span className="rounded bg-indigo-100 text-indigo-800 px-1.5 py-0.5 text-[10px]">
                                                 Progres: {riwayat.progress_sebelumnya}% ➔ {riwayat.progress_baru}%
                                             </span>
@@ -169,23 +202,36 @@ export default function AdminIndex({ tickets }) {
                         {/* KANAN: Form Update */}
                         <div className="w-full md:w-[400px] p-6 flex flex-col">
                             <div className="flex justify-between items-center mb-6 border-b pb-3">
-                                <h3 className="text-lg font-bold text-gray-900">Update Tiket</h3>
+                                <h3 className="text-lg font-bold text-gray-900">{selectedTicket.boleh_tangani ? "Update Tiket" : "Detail Tiket"}</h3>
                                 <button onClick={closeModal} className="text-gray-400 hover:text-gray-700 font-bold text-xl">&times;</button>
                             </div>
 
+                            {!selectedTicket.boleh_tangani ? (
+                                <div className="flex-1 rounded-lg border border-gray-200 bg-gray-50 p-4 text-sm text-gray-600">
+                                    <p className="font-semibold text-gray-800">Status: {selectedTicket.status} ({selectedTicket.persentase_progress}%)</p>
+                                    <p className="mt-2">
+                                        {["Selesai", "Ditolak", "Dibatalkan"].includes(selectedTicket.status)
+                                            ? "Tiket sudah final dan tidak dapat diubah lagi. Bila kendala muncul lagi, pelapor membuat tiket baru."
+                                            : "Tiket ini Anda laporkan sendiri, jadi ditangani petugas lain."}
+                                    </p>
+                                </div>
+                            ) : (
                             <form onSubmit={handleSubmit} className="flex-1 flex flex-col space-y-5">
                                 <div>
                                     <label className="block text-sm font-bold text-gray-700 mb-1">Status Kendala</label>
                                     <select
                                         value={data.status}
-                                        onChange={(e) => setData("status", e.target.value)}
+                                        onChange={(e) => pilihStatus(e.target.value)}
                                         className="block w-full rounded-md border-gray-300 bg-gray-50 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm"
                                     >
-                                        <option value="Pending">Pending (Menunggu)</option>
-                                        <option value="Diproses">Diproses (Sedang Dikerjakan)</option>
-                                        <option value="Selesai">Selesai (Sudah Diperbaiki)</option>
-                                        <option value="Ditolak">Ditolak (Tidak Valid)</option>
+                                        {(TRANSISI[selectedTicket.status] ?? []).map((status) => (
+                                            <option key={status} value={status}>{LABEL_STATUS[status]}</option>
+                                        ))}
                                     </select>
+                                    <p className="mt-1 text-[11px] text-gray-500">
+                                        Selesai dan Ditolak bersifat final: tiket tidak dapat diubah lagi.
+                                    </p>
+                                    {errors.status && <span className="text-xs text-red-500 mt-1">{errors.status}</span>}
                                 </div>
 
                                 <div>
@@ -194,24 +240,27 @@ export default function AdminIndex({ tickets }) {
                                         <span className="text-indigo-600">{data.persentase_progress}%</span>
                                     </label>
                                     <input
-                                        type="range" min="0" max="100" step="5"
+                                        type="range" min="0" max={data.status === "Diproses" ? 95 : 100} step="5"
                                         value={data.persentase_progress}
-                                        onChange={(e) => setData("persentase_progress", e.target.value)}
-                                        className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-indigo-600"
+                                        disabled={data.status !== "Diproses"}
+                                        onChange={(e) =>
+                                            setData("persentase_progress", Math.max(Number(e.target.value), selectedTicket.persentase_progress))
+                                        }
+                                        className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-indigo-600 disabled:cursor-not-allowed disabled:opacity-50"
                                     />
+                                    {errors.persentase_progress && <span className="text-xs text-red-500 mt-1">{errors.persentase_progress}</span>}
                                 </div>
 
                                 {/* INPUT CATATAN - WAJIB ADA AGAR CONTROLLER TIDAK ERROR 422 */}
                                 <div className="flex-1">
                                     <label className="block text-sm font-bold text-gray-700 mb-1">
-                                        Catatan Teknisi <span className="text-red-500">*</span>
+                                        {data.status === "Ditolak" ? "Alasan Penolakan" : "Catatan Teknisi"} <span className="text-red-500">*</span>
                                     </label>
                                     <textarea
                                         rows="4"
-                                        required
                                         value={data.catatan}
                                         onChange={(e) => setData("catatan", e.target.value)}
-                                        placeholder="Tuliskan apa yang sudah dikerjakan..."
+                                        placeholder={data.status === "Ditolak" ? "Tuliskan alasan tiket ditolak..." : "Tuliskan apa yang sudah dikerjakan..."}
                                         className="block w-full rounded-md border-gray-300 bg-gray-50 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm resize-none"
                                     />
                                     {errors.catatan && <span className="text-xs text-red-500 mt-1">{errors.catatan}</span>}
@@ -226,6 +275,7 @@ export default function AdminIndex({ tickets }) {
                                     </button>
                                 </div>
                             </form>
+                            )}
                         </div>
 
                     </div>

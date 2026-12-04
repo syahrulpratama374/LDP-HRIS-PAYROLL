@@ -12,6 +12,8 @@ class RiwayatItTicket extends Model
     protected $fillable = [
         'ticket_id',
         'user_id',
+        'status_sebelumnya',
+        'status_baru',
         'progress_sebelumnya',
         'progress_baru',
         'catatan',

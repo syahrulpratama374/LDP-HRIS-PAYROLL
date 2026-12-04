@@ -213,6 +213,11 @@ class PengaturanSeeder extends Seeder
                 'keterangan' => 'Nama penanda tangan "HC Manager" di slip gaji (kosong = garis tanda tangan tanpa nama).',
             ],
             [
+                'kunci' => 'it_ticket_departemen_petugas',
+                'nilai' => 'HC',
+                'keterangan' => 'Kode departemen yang karyawannya menjadi petugas IT Helpdesk (selain role Admin dan HC).',
+            ],
+            [
                 'kunci' => 'buka_absen_menit',
                 'nilai' => '60',
                 'keterangan' => 'Clock-in karyawan shift dibuka sekian menit sebelum jam masuk shift.',

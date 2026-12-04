@@ -3,12 +3,15 @@
 namespace App\Http\Controllers;
 
 use App\Models\AuditTrail;
+use App\Models\Departemen;
+use App\Models\ItTicket;
 use App\Models\Pengaturan;
 use App\Services\Kepegawaian\Koordinat;
 use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -42,6 +45,8 @@ class PengaturanController extends Controller
 
         return Inertia::render('Admin/Pengaturan/Index', [
             'pengaturan' => $pengaturan,
+            'departemens' => Departemen::orderBy('kode_departemen')->get(['kode_departemen', 'nama_departemen'])
+                ->map(fn (Departemen $d) => ['kode' => $d->kode_departemen, 'nama' => $d->nama_departemen]),
         ]);
     }
 
@@ -53,7 +58,9 @@ class PengaturanController extends Controller
      */
     public function store(Request $request): RedirectResponse
     {
-        $data = $request->validate($this->aturan(), [], $this->namaAtribut());
+        $data = $request->validate($this->aturan(), [
+            ItTicket::KUNCI_DEPARTEMEN_PETUGAS.'.exists' => 'Departemen petugas IT Helpdesk tidak ditemukan.',
+        ], $this->namaAtribut());
 
         $tersimpan = Pengaturan::whereIn('kunci', array_keys($data))->pluck('nilai', 'kunci');
         $lama = [];
@@ -127,6 +134,9 @@ class PengaturanController extends Controller
             'lembur_jam_per_tarif_idul_fitri' => ['required', 'integer', 'min:1', 'max:24'],
             'lembur_mulai_periode' => ['nullable', 'date_format:Y-m'],
             'hari_kerja_reguler' => ['required', 'in:senin_jumat,senin_sabtu'],
+            // Tidak dikirim = tidak diubah (form lama); dikirim = wajib kode departemen yang ada
+            ItTicket::KUNCI_DEPARTEMEN_PETUGAS => ['sometimes', 'required', 'string',
+                Rule::exists('departemens', 'kode_departemen')->whereNull('deleted_at')],
         ]
             + array_fill_keys(array_keys(self::KUNCI_PERSEN_BPJS), ['required', 'numeric', 'decimal:0,2', 'min:0', 'max:100'])
             + array_fill_keys(array_keys(self::KUNCI_BATAS_BPJS), $nominal);
@@ -155,6 +165,7 @@ class PengaturanController extends Controller
             'lembur_jam_per_tarif_idul_fitri' => 'pembagi jam Idul Fitri',
             'lembur_mulai_periode' => 'periode mulai tarif tetap',
             'hari_kerja_reguler' => 'hari kerja reguler',
+            ItTicket::KUNCI_DEPARTEMEN_PETUGAS => 'departemen petugas IT Helpdesk',
         ] + self::KUNCI_PERSEN_BPJS + self::KUNCI_BATAS_BPJS;
     }
 

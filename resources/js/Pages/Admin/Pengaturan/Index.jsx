@@ -29,7 +29,7 @@ const BPJS_BATAS = [
 
 const KUNCI_BPJS = [...BPJS_PERSEN.flatMap(([, daftar]) => daftar.map(([kunci]) => kunci)), ...BPJS_BATAS.map(([kunci]) => kunci)];
 
-export default function Index({ auth, pengaturan }) {
+export default function Index({ auth, pengaturan, departemens = [] }) {
     const { flash } = usePage().props;
 
     const { data, setData, post, processing, errors } = useForm({
@@ -53,6 +53,7 @@ export default function Index({ auth, pengaturan }) {
         lembur_jam_per_tarif_idul_fitri: pengaturan.lembur_jam_per_tarif_idul_fitri ?? "",
         lembur_mulai_periode: pengaturan.lembur_mulai_periode ?? "",
         hari_kerja_reguler: pengaturan.hari_kerja_reguler ?? "senin_jumat",
+        it_ticket_departemen_petugas: pengaturan.it_ticket_departemen_petugas || "HC",
         ...Object.fromEntries(KUNCI_BPJS.map((kunci) => [kunci, pengaturan[kunci] ?? ""])),
     });
 
@@ -213,6 +214,23 @@ export default function Index({ auth, pengaturan }) {
                                     />
                                     <p className="text-[10px] text-gray-500 mt-1">Kosongkan bila slip ditandatangani basah tanpa nama tercetak.</p>
                                     <InputError message={errors.nama_hc_manager} className="mt-1" />
+                                </div>
+                                <div>
+                                    <InputLabel htmlFor="it_ticket_departemen_petugas" value="Departemen petugas IT Helpdesk" />
+                                    <select
+                                        id="it_ticket_departemen_petugas"
+                                        className="mt-1 block w-full rounded-md border-gray-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                        value={data.it_ticket_departemen_petugas}
+                                        onChange={(e) => setData("it_ticket_departemen_petugas", e.target.value)}
+                                    >
+                                        {departemens.map((d) => (
+                                            <option key={d.kode} value={d.kode}>{d.kode} — {d.nama}</option>
+                                        ))}
+                                    </select>
+                                    <p className="text-[10px] text-gray-500 mt-1">
+                                        Karyawan departemen ini dapat membuka Monitoring IT Ticket dan menangani tiket. Role Admin dan HC selalu bisa.
+                                    </p>
+                                    <InputError message={errors.it_ticket_departemen_petugas} className="mt-1" />
                                 </div>
                                 <div>
                                     <InputLabel value="Jatah Cuti Tahunan Default (Hari)" />

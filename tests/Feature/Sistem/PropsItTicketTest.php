@@ -14,7 +14,8 @@ class PropsItTicketTest extends ItTicketTestCase
 {
     private const KUNCI_TIKET = ['id', 'judul', 'modul', 'prioritas', 'deskripsi', 'status', 'persentase_progress', 'created_at', 'ada_lampiran', 'riwayats'];
 
-    private const KUNCI_RIWAYAT = ['id', 'progress_sebelumnya', 'progress_baru', 'catatan', 'created_at', 'petugas'];
+    /** H3: riwayat membawa status lama → baru. */
+    private const KUNCI_RIWAYAT = ['id', 'status_sebelumnya', 'status_baru', 'progress_sebelumnya', 'progress_baru', 'catatan', 'created_at', 'petugas'];
 
     private User $pelapor;
 
@@ -50,7 +51,7 @@ class PropsItTicketTest extends ItTicketTestCase
         $this->actingAs($this->petugas())->get(route('admin.ticket.index'))->assertInertia(function (Assert $page) {
             $tiket = $page->toArray()['props']['tickets'][0];
 
-            $this->assertSame($this->urut([...self::KUNCI_TIKET, 'pelapor']), $this->kunci($tiket));
+            $this->assertSame($this->urut([...self::KUNCI_TIKET, 'pelapor', 'boleh_tangani']), $this->kunci($tiket));
             $this->assertSame(['nama' => 'Karyawan 1', 'departemen' => 'Infra & Backbone'], $tiket['pelapor']);
             $this->assertSame($this->urut(self::KUNCI_RIWAYAT), $this->kunci($tiket['riwayats'][0]));
             $this->assertSame('Karyawan 2', $tiket['riwayats'][0]['petugas']);
@@ -62,7 +63,7 @@ class PropsItTicketTest extends ItTicketTestCase
         $this->actingAs($this->pelapor)->get(route('ticket.index'))->assertInertia(function (Assert $page) {
             $tiket = $page->toArray()['props']['tickets'][0];
 
-            $this->assertSame($this->urut(self::KUNCI_TIKET), $this->kunci($tiket));
+            $this->assertSame($this->urut([...self::KUNCI_TIKET, 'boleh_batalkan']), $this->kunci($tiket));
             $this->assertSame(['Karyawan 2', 'Karyawan 1'], array_column($tiket['riwayats'], 'petugas'));
         });
     }

@@ -6,8 +6,11 @@ use App\Models\ItTicket;
 use App\Models\RiwayatItTicket;
 use App\Models\User;
 use App\Services\ItTicket\LampiranItTicket;
+use App\Services\ItTicket\PenangananItTicket;
+use DomainException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 
 class ItTicketController extends Controller
@@ -23,7 +26,11 @@ class ItTicketController extends Controller
             ->get();
 
         return Inertia::render('ItTicket/Index', [
-            'tickets' => $tickets->map(fn (ItTicket $tiket) => self::dataTiket($tiket)),
+            'tickets' => $tickets->map(fn (ItTicket $tiket) => [
+                ...self::dataTiket($tiket),
+                'boleh_batalkan' => $tiket->status === ItTicket::STATUS_PENDING,
+            ]),
+            'kategori' => ItTicket::KATEGORI,
         ]);
     }
 
@@ -32,11 +39,15 @@ class ItTicketController extends Controller
     {
         $request->validate([
             'judul' => 'required|string|max:150',
-            'modul' => 'required|string|max:100',
-            'prioritas' => 'required|in:Rendah,Sedang,Tinggi,Darurat',
-            'deskripsi' => 'required|string',
+            'modul' => ['required', Rule::in(ItTicket::KATEGORI)],
+            'prioritas' => ['required', Rule::in(ItTicket::PRIORITAS)],
+            'deskripsi' => 'required|string|max:'.ItTicket::MAKS_DESKRIPSI,
             'file_lampiran' => LampiranItTicket::aturan(),
-        ], LampiranItTicket::pesan());
+        ], [
+            'modul.in' => 'Kategori tidak dikenal.',
+            'deskripsi.max' => 'Deskripsi maksimal '.ItTicket::MAKS_DESKRIPSI.' karakter.',
+            ...LampiranItTicket::pesan(),
+        ]);
 
         $filePath = null;
         if ($request->hasFile('file_lampiran')) {
@@ -56,7 +67,7 @@ class ItTicketController extends Controller
             'prioritas' => $request->prioritas,
             'deskripsi' => $request->deskripsi,
             'file_lampiran' => $filePath,
-            'status' => 'Pending',
+            'status' => ItTicket::STATUS_PENDING,
             'persentase_progress' => 0,
         ]);
 
@@ -64,6 +75,7 @@ class ItTicketController extends Controller
         RiwayatItTicket::create([
             'ticket_id' => $ticket->id,
             'user_id' => $request->user()->id,
+            'status_baru' => ItTicket::STATUS_PENDING,
             'progress_sebelumnya' => 0,
             'progress_baru' => 0,
             'catatan' => 'Tiket kendala berhasil dibuat oleh pelapor.',
@@ -99,6 +111,7 @@ class ItTicketController extends Controller
         return Inertia::render('ItTicket/AdminIndex', [
             'tickets' => $tickets->map(fn (ItTicket $tiket) => [
                 ...self::dataTiket($tiket),
+                'boleh_tangani' => $tiket->bolehDitindaklanjutiOleh($request->user()),
                 'pelapor' => [
                     'nama' => self::namaOrang($tiket->user),
                     'departemen' => $tiket->user?->karyawan?->departemen?->nama_departemen,
@@ -107,8 +120,8 @@ class ItTicketController extends Controller
         ]);
     }
 
-    // [ADMIN / TIM HC-GA] Memperbarui progress & status penanganan tiket
-    public function update(Request $request, $id)
+    // [ADMIN / TIM HC-GA] Memperbarui progress & status penanganan tiket (aturan di PenangananItTicket)
+    public function update(Request $request, $id, PenangananItTicket $penanganan)
     {
         $user = $request->user();
         abort_unless(
@@ -117,30 +130,37 @@ class ItTicketController extends Controller
             'Akses Ditolak: hanya Admin dan tim Human Capital (termasuk GA) yang dapat menangani tiket.'
         );
 
-        $request->validate([
-            'status' => 'required|in:Pending,Diproses,Selesai,Ditolak',
+        $isian = $request->validate([
+            'status' => 'required|string|max:30',
             'persentase_progress' => 'required|integer|min:0|max:100',
-            'catatan' => 'required|string|max:500',
+            'catatan' => 'nullable|string|max:500',
         ]);
 
         $ticket = ItTicket::findOrFail($id);
-        $progressLama = $ticket->persentase_progress;
+        abort_if($ticket->dilaporkanOleh($user), 403, 'Tiket yang Anda laporkan sendiri ditangani petugas lain.');
 
-        $ticket->update([
-            'status' => $request->status,
-            'persentase_progress' => $request->persentase_progress,
-        ]);
-
-        // Catat audit trail perbaikan
-        RiwayatItTicket::create([
-            'ticket_id' => $ticket->id,
-            'user_id' => $user->id,
-            'progress_sebelumnya' => $progressLama,
-            'progress_baru' => $request->persentase_progress,
-            'catatan' => $request->catatan,
-        ]);
+        try {
+            $penanganan->perbarui($ticket, $user, $isian);
+        } catch (DomainException $e) {
+            return redirect()->back()->with('error', $e->getMessage());
+        }
 
         return redirect()->back()->with('success', 'Perkembangan tiket berhasil diperbarui.');
+    }
+
+    /** Pelapor membatalkan tiket miliknya selama masih Pending (SRS 21 K7). */
+    public function batalkan(Request $request, ItTicket $ticket, PenangananItTicket $penanganan)
+    {
+        abort_unless($ticket->dilaporkanOleh($request->user()), 403, 'Hanya pelapor yang dapat membatalkan tiket ini.');
+        $data = $request->validate(['alasan' => 'nullable|string|max:500']);
+
+        try {
+            $penanganan->batalkan($ticket, $request->user(), $data['alasan'] ?? null);
+        } catch (DomainException $e) {
+            return redirect()->back()->with('error', $e->getMessage());
+        }
+
+        return redirect()->back()->with('success', 'Tiket dibatalkan.');
     }
 
     /** Relasi riwayat + nama petugas (hanya kolom yang ditampilkan). */
@@ -156,7 +176,7 @@ class ItTicketController extends Controller
         return [
             ...$tiket->only(['id', 'judul', 'modul', 'prioritas', 'deskripsi', 'status', 'persentase_progress', 'created_at', 'ada_lampiran']),
             'riwayats' => $tiket->riwayats->map(fn (RiwayatItTicket $riwayat) => [
-                ...$riwayat->only(['id', 'progress_sebelumnya', 'progress_baru', 'catatan', 'created_at']),
+                ...$riwayat->only(['id', 'status_sebelumnya', 'status_baru', 'progress_sebelumnya', 'progress_baru', 'catatan', 'created_at']),
                 'petugas' => self::namaOrang($riwayat->user),
             ])->values(),
         ];
