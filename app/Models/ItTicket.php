@@ -37,6 +37,8 @@ class ItTicket extends Model
 
     public const STATUS_DIBATALKAN = 'Dibatalkan';
 
+    public const DAFTAR_STATUS = [self::STATUS_PENDING, self::STATUS_DIPROSES, self::STATUS_SELESAI, self::STATUS_DITOLAK, self::STATUS_DIBATALKAN];
+
     /** Status akhir: tidak dapat diubah lagi; pelapor membuat tiket baru (SRS 21 K3, K7). */
     public const STATUS_FINAL = [self::STATUS_SELESAI, self::STATUS_DITOLAK, self::STATUS_DIBATALKAN];
 

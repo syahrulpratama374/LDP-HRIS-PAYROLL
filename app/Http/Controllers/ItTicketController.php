@@ -119,22 +119,45 @@ class ItTicketController extends Controller
             'Akses Ditolak: Monitoring IT Ticket khusus Admin dan tim Human Capital (termasuk GA).'
         );
 
-        $tickets = ItTicket::with([
+        $cari = trim((string) $request->query('cari', ''));
+        $status = in_array($request->query('status'), ItTicket::DAFTAR_STATUS, true) ? $request->query('status') : '';
+        $prioritas = in_array($request->query('prioritas'), ItTicket::PRIORITAS, true) ? $request->query('prioritas') : '';
+
+        $paginasi = ItTicket::with([
             'user:id,name', 'user.karyawan:id,user_id,nama_lengkap,departemen_id', 'user.karyawan.departemen:id,nama_departemen',
             ...self::RELASI_RIWAYAT,
         ])
+            ->when($cari !== '', function ($query) use ($cari) {
+                // % dan _ dari masukan diperlakukan sebagai teks biasa (ESCAPE eksplisit: sama di MySQL dan SQLite)
+                $kata = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $cari).'%';
+                $mirip = fn ($q, string $kolom) => $q->whereRaw("{$kolom} LIKE ? ESCAPE '!'", [$kata]);
+                $query->where(fn ($q) => $mirip($q, 'judul')
+                    ->orWhereHas('user', fn ($u) => $mirip($u, 'name')
+                        ->orWhereHas('karyawan', fn ($k) => $mirip($k, 'nama_lengkap'))));
+            })
+            ->when($status !== '', fn ($query) => $query->where('status', $status))
+            ->when($prioritas !== '', fn ($query) => $query->where('prioritas', $prioritas))
             ->orderBy('created_at', 'desc')->orderBy('id', 'desc')
-            ->get();
+            ->paginate(self::PER_HALAMAN)
+            ->withQueryString();
+
+        $jumlah = ItTicket::selectRaw('status, COUNT(*) AS jumlah')->groupBy('status')->pluck('jumlah', 'status');
 
         return Inertia::render('ItTicket/AdminIndex', [
-            'tickets' => $tickets->map(fn (ItTicket $tiket) => [
+            'tickets' => $paginasi->getCollection()->map(fn (ItTicket $tiket) => [
                 ...self::dataTiket($tiket),
                 'boleh_tangani' => $tiket->bolehDitindaklanjutiOleh($request->user()),
                 'pelapor' => [
                     'nama' => self::namaOrang($tiket->user),
                     'departemen' => $tiket->user?->karyawan?->departemen?->nama_departemen,
                 ],
-            ]),
+            ])->values(),
+            // Metadata paginasi terpisah agar `tickets` tetap berupa daftar
+            'paginasi' => collect($paginasi->toArray())->except('data'),
+            'filters' => ['cari' => $cari, 'status' => $status, 'prioritas' => $prioritas],
+            'ringkasan' => collect(ItTicket::DAFTAR_STATUS)->mapWithKeys(fn (string $s) => [$s => (int) ($jumlah[$s] ?? 0)]),
+            'daftarStatus' => ItTicket::DAFTAR_STATUS,
+            'daftarPrioritas' => ItTicket::PRIORITAS,
         ]);
     }
 
@@ -180,6 +203,8 @@ class ItTicketController extends Controller
 
         return redirect()->back()->with('success', 'Tiket dibatalkan.');
     }
+
+    private const PER_HALAMAN = 15;
 
     /** Relasi riwayat + nama petugas (hanya kolom yang ditampilkan). */
     private const RELASI_RIWAYAT = ['riwayats.user:id,name', 'riwayats.user.karyawan:id,user_id,nama_lengkap'];

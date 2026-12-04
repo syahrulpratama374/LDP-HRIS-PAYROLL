@@ -2,6 +2,9 @@ import React, { useState } from "react";
 import { Head, useForm, usePage } from "@inertiajs/react";
 import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout";
 import DialogAlasan from "@/Components/Persuratan/DialogAlasan";
+import Modal from "@/Components/Modal";
+import { BilahProgres } from "@/Components/ItTicket/LencanaStatus";
+import TimelineRiwayat from "@/Components/ItTicket/TimelineRiwayat";
 
 export default function Index({ tickets }) {
     const { data, setData, post, processing, errors, reset } = useForm({
@@ -16,6 +19,7 @@ export default function Index({ tickets }) {
     // Input berkas tidak terkendali: dipasang ulang setelah berhasil agar nama berkas lama tidak tampil
     const [kunciBerkas, setKunciBerkas] = useState(0);
     const [aksiBatal, setAksiBatal] = useState(null);
+    const [tiketRiwayat, setTiketRiwayat] = useState(null);
 
     const mintaBatalkan = (t) =>
         setAksiBatal({
@@ -423,30 +427,15 @@ export default function Index({ tickets }) {
 
                                         {/* STATUS */}
                                         <div className="mt-4 rounded-lg bg-slate-50 p-3">
-                                            <div className="mb-1.5 flex items-center justify-between gap-3">
-                                                <span className="text-[11px] font-bold text-slate-700">
-                                                    {t.status}
-                                                </span>
-
-                                                <span className="text-[11px] font-bold text-[#431D6D]">
-                                                    {t.persentase_progress}%
-                                                </span>
-                                            </div>
-
-                                            <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
-                                                <div
-                                                    className={`h-full rounded-full transition-all duration-500 ${
-                                                        t.persentase_progress ===
-                                                        100
-                                                            ? "bg-emerald-500"
-                                                            : "bg-[#431D6D]"
-                                                    }`}
-                                                    style={{
-                                                        width: `${t.persentase_progress}%`,
-                                                    }}
-                                                />
-                                            </div>
+                                            <BilahProgres status={t.status} persen={t.persentase_progress} />
                                         </div>
+                                        <button
+                                            type="button"
+                                            onClick={() => setTiketRiwayat(t)}
+                                            className="mt-2 text-xs font-semibold text-[#431D6D] underline hover:text-[#2A164E]"
+                                        >
+                                            Riwayat penanganan ({t.riwayats.length})
+                                        </button>
                                     </div>
                                 ))
                             )}
@@ -544,32 +533,14 @@ export default function Index({ tickets }) {
                                                 </td>
 
                                                 <td className="px-5 py-3">
-                                                    <div className="mb-1.5 flex items-center justify-between text-xs">
-                                                        <span className="font-bold text-slate-700">
-                                                            {t.status}
-                                                        </span>
-
-                                                        <span className="font-bold text-[#431D6D]">
-                                                            {
-                                                                t.persentase_progress
-                                                            }
-                                                            %
-                                                        </span>
-                                                    </div>
-
-                                                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-                                                        <div
-                                                            className={`h-full rounded-full transition-all duration-500 ${
-                                                                t.persentase_progress ===
-                                                                100
-                                                                    ? "bg-emerald-500"
-                                                                    : "bg-[#431D6D]"
-                                                            }`}
-                                                            style={{
-                                                                width: `${t.persentase_progress}%`,
-                                                            }}
-                                                        />
-                                                    </div>
+                                                    <BilahProgres status={t.status} persen={t.persentase_progress} />
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setTiketRiwayat(t)}
+                                                        className="mt-2 text-xs font-semibold text-[#431D6D] underline hover:text-[#2A164E]"
+                                                    >
+                                                        Riwayat penanganan ({t.riwayats.length})
+                                                    </button>
                                                 </td>
                                             </tr>
                                         ))
@@ -582,6 +553,32 @@ export default function Index({ tickets }) {
             </div>
 
             <DialogAlasan aksi={aksiBatal} onClose={() => setAksiBatal(null)} />
+
+            <Modal show={!!tiketRiwayat} maxWidth="2xl" onClose={() => setTiketRiwayat(null)}>
+                {tiketRiwayat && (
+                    <div className="max-h-[85vh] overflow-y-auto p-5 sm:p-6" data-riwayat-tiket>
+                        <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0">
+                                <h2 className="break-words text-lg font-bold text-slate-900">{tiketRiwayat.judul}</h2>
+                                <p className="mt-0.5 text-xs text-slate-500">
+                                    {tiketRiwayat.modul} · Prioritas {tiketRiwayat.prioritas}
+                                </p>
+                            </div>
+                            <button type="button" onClick={() => setTiketRiwayat(null)} aria-label="Tutup" className="text-2xl leading-none text-slate-400 hover:text-slate-700">
+                                &times;
+                            </button>
+                        </div>
+                        <p className="mt-3 whitespace-pre-line break-words rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
+                            {tiketRiwayat.deskripsi}
+                        </p>
+                        <div className="mt-4">
+                            <BilahProgres status={tiketRiwayat.status} persen={tiketRiwayat.persentase_progress} />
+                        </div>
+                        <h3 className="mb-3 mt-5 text-xs font-bold uppercase tracking-wide text-slate-500">Riwayat Penanganan</h3>
+                        <TimelineRiwayat riwayats={tiketRiwayat.riwayats} />
+                    </div>
+                )}
+            </Modal>
         </AuthenticatedLayout>
     );
 }
