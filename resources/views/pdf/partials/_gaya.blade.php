@@ -9,8 +9,12 @@
 @include('pdf.partials._fonts')
 @if(!empty($pakaiLatar))
 @page { margin: 3cm 1.8cm 6.5cm 2.5cm; }
-.latar-kop { position: fixed; top: -3cm; left: -2.5cm; width: 21cm; height: 29.7cm; z-index: -1000; }
-.latar-kop img { width: 21cm; height: 29.7cm; }
+/* Gambar latar diperkecil 95,2% (20 x 28,28 cm) dan diletakkan di tengah: logo, teks kop, dan footer pada
+   aset resmi menempel 0-4 mm dari tepi kertas, padahal printer umumnya tidak mencetak 4-5 mm dari tepi.
+   Dengan ini semua elemen kop berjarak >= 5 mm dari tepi. Posisi fixed relatif terhadap area isi, jadi
+   digeser negatif sebesar margin halaman lalu ditambah sisa tepi (kiri 0,5 cm; atas 0,71 cm). */
+.latar-kop { position: fixed; top: -2.29cm; left: -2cm; width: 20cm; height: 28.28cm; z-index: -1000; }
+.latar-kop img { width: 20cm; height: 28.28cm; }
 @else
 @page { margin: 1.2cm 2cm 3.8cm 2cm; }
 @endif

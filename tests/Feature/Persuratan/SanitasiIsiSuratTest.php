@@ -53,6 +53,7 @@ class SanitasiIsiSuratTest extends PersuratanTestCase
 
         $this->actingAs($hc)->post(route('template.store'), [
             'nama_template' => 'Surat Uji', 'kode_surat' => 'UJI', 'konten' => self::MUATAN.self::FORMAT_EDITOR,
+            'rute_approvals' => [['urutan' => 1, 'jabatan_id' => $this->jabatanDirut, 'label_ttd' => 'Menyetujui']],
         ])->assertSessionHas('success');
 
         $this->assertTanpaSkrip(DB::table('master_template_surats')->where('kode_surat', 'UJI')->value('konten'));

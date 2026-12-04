@@ -347,11 +347,10 @@ export default function Create({
                                                             ),
                                                         )
                                                     ) : (
-                                                        <div className="col-span-full text-center py-2 text-gray-400 italic">
-                                                            Surat diterbitkan
-                                                            otomatis oleh sistem
-                                                            tanpa persetujuan
-                                                            bertingkat.
+                                                        <div className="col-span-full text-center py-2 px-3 rounded border border-amber-300 bg-amber-50 text-amber-800 not-italic">
+                                                            Belum ada rute persetujuan:
+                                                            otomatis ke Direktur Utama
+                                                            (Menyetujui, Direktur Utama).
                                                         </div>
                                                     )}
                                                 </div>

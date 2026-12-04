@@ -266,7 +266,8 @@ class PenomoranSuratTest extends PersuratanTestCase
     public function test_template_menolak_kode_bergaris_miring_dan_tidak_wajib_pembuat_kode(): void
     {
         $admin = $this->admin();
-        $data = ['nama_template' => 'Surat Edaran', 'konten' => '<p>x</p>'];
+        // Template wajib punya minimal satu langkah persetujuan (P7)
+        $data = ['nama_template' => 'Surat Edaran', 'konten' => '<p>x</p>', 'rute_approvals' => [['urutan' => 1, 'jabatan_id' => $this->jabatanDirut, 'label_ttd' => 'Menyetujui']]];
 
         $this->actingAs($admin)->post(route('template.store'), $data + ['kode_surat' => 'SE/1'])
             ->assertSessionHasErrors('kode_surat');

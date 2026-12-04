@@ -127,7 +127,8 @@ class PdfSuratTest extends PersuratanTestCase
     public function test_template_menyimpan_gaya_kepala_dan_menolak_nilai_lain(): void
     {
         $admin = $this->admin();
-        $data = ['nama_template' => 'Surat Kuasa', 'kode_surat' => 'SKX', 'konten' => '<p>x</p>'];
+        // Template wajib punya minimal satu langkah persetujuan (P7)
+        $data = ['nama_template' => 'Surat Kuasa', 'kode_surat' => 'SKX', 'konten' => '<p>x</p>', 'rute_approvals' => [['urutan' => 1, 'jabatan_id' => $this->jabatanDirut, 'label_ttd' => 'Menyetujui']]];
 
         $this->actingAs($admin)->post(route('template.store'), $data + ['gaya_kepala' => 'miring'])
             ->assertSessionHasErrors('gaya_kepala');

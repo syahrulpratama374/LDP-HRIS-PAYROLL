@@ -95,7 +95,7 @@ class SuratKeluarController extends Controller
     public function store(Request $request)
     {
         $request->validate([
-            'template_id' => 'required|exists:master_template_surats,id',
+            'template_id' => ['required', Rule::exists('master_template_surats', 'id')->where('is_active', true)],
             'unit_penerbit_id' => $this->aturanUnitPenerbit(),
             'karyawan_id' => 'nullable|exists:karyawans,id',
             'isi_surat_final' => 'required|string',
@@ -109,12 +109,24 @@ class SuratKeluarController extends Controller
             ]);
         }
 
-        DB::transaction(fn () => $this->simpanDrafBaru($request, $template));
+        // Template tanpa rute: satu langkah ke Direktur Utama (jabatan kode CEO). Tanpa jabatan itu surat ditolak,
+        // agar tidak pernah ada surat tanpa langkah persetujuan.
+        $jabatanDirut = $template->ruteApprovals->isEmpty() ? Jabatan::where('kode_jabatan', self::KODE_JABATAN_DIRUT)->value('id') : null;
+        if ($template->ruteApprovals->isEmpty() && ! $jabatanDirut) {
+            return redirect()->back()->withInput()->withErrors([
+                'template_id' => 'Jenis surat ini belum punya rute persetujuan dan jabatan Direktur Utama (kode CEO) tidak ditemukan. Hubungi HC untuk mengatur rute persetujuan.',
+            ]);
+        }
+
+        DB::transaction(fn () => $this->simpanDrafBaru($request, $template, $jabatanDirut));
 
         return redirect()->route('keluar.index')->with('success', 'Draft surat berhasil diajukan dan masuk ke antrean persetujuan.');
     }
 
-    private function simpanDrafBaru(Request $request, MasterTemplateSurat $template): SuratKeluar
+    /** Kode jabatan penyetuju default untuk template yang belum punya rute. */
+    public const KODE_JABATAN_DIRUT = 'CEO';
+
+    private function simpanDrafBaru(Request $request, MasterTemplateSurat $template, ?int $jabatanDirut): SuratKeluar
     {
         $surat = new SuratKeluar;
         $surat->template_id = $template->id;
@@ -128,7 +140,7 @@ class SuratKeluarController extends Controller
         $surat->save();
 
         // Generasi Rute Persetujuan berdasarkan Master Template
-        if ($template->ruteApprovals && $template->ruteApprovals->count() > 0) {
+        if ($template->ruteApprovals->isNotEmpty()) {
             foreach ($template->ruteApprovals as $rute) {
                 ApprovalSuratKeluar::create([
                     'surat_keluar_id' => $surat->id,
@@ -139,13 +151,11 @@ class SuratKeluarController extends Controller
                 ]);
             }
         } else {
-            // Default ke Direktur Utama jika rute belum dikonfigurasi di template
-            $jabatanDirekturId = Jabatan::where('nama_jabatan', 'LIKE', '%Direktur%')->value('id') ?? 1;
-
+            // Rute belum diatur HC: satu langkah ke Direktur Utama (dicari lewat kode jabatan, bukan id)
             ApprovalSuratKeluar::create([
                 'surat_keluar_id' => $surat->id,
                 'urutan_langkah' => 1,
-                'jabatan_id' => $jabatanDirekturId,
+                'jabatan_id' => $jabatanDirut,
                 'label_ttd' => 'Menyetujui, Direktur Utama',
                 'status' => 'Menunggu',
             ]);

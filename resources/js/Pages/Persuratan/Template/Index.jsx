@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout";
-import { Head, useForm } from "@inertiajs/react";
+import { Head, router, useForm } from "@inertiajs/react";
 import InputLabel from "@/Components/InputLabel";
 import TextInput from "@/Components/TextInput";
 import PrimaryButton from "@/Components/PrimaryButton";
@@ -8,13 +8,17 @@ import SecondaryButton from "@/Components/SecondaryButton";
 import InputError from "@/Components/InputError";
 import Modal from "@/Components/Modal";
 import PesanFlash from "@/Components/PesanFlash";
+import { useConfirmDialog } from "@/Components/ConfirmDialog";
 import ReactQuill from "react-quill";
 import "react-quill/dist/quill.snow.css";
 
 export default function Index({ auth, templates, jabatans }) {
     const [showModal, setShowModal] = useState(false);
+    // null = template baru; selain itu template yang sedang diubah
+    const [templateDiubah, setTemplateDiubah] = useState(null);
+    const [dialogKonfirmasi, konfirmasi] = useConfirmDialog();
 
-    const { data, setData, post, processing, errors, reset } = useForm({
+    const { data, setData, post, put, processing, errors, reset, clearErrors } = useForm({
         nama_template: "",
         kode_surat: "",
         gaya_kepala: "blok_nomor",
@@ -91,15 +95,61 @@ export default function Index({ auth, templates, jabatans }) {
         return rendered;
     };
 
+    const tutupModal = () => {
+        setShowModal(false);
+        setTemplateDiubah(null);
+        reset();
+        clearErrors();
+    };
+
+    const bukaTemplateBaru = () => {
+        setTemplateDiubah(null);
+        reset();
+        clearErrors();
+        setShowModal(true);
+    };
+
+    const bukaUbah = (t) => {
+        clearErrors();
+        setTemplateDiubah(t);
+        setData({
+            nama_template: t.nama_template,
+            kode_surat: t.kode_surat,
+            gaya_kepala: t.gaya_kepala || "blok_nomor",
+            konten: t.konten || "",
+            rute_approvals: (t.rute_approvals || []).map((r, i) => ({
+                urutan: i + 1,
+                jabatan_id: r.jabatan_id ?? "",
+                label_ttd: r.label_ttd ?? "",
+            })),
+        });
+        setShowModal(true);
+    };
+
+    const ubahStatus = (t) =>
+        konfirmasi({
+            title: t.is_active ? `Nonaktifkan template ${t.kode_surat}?` : `Aktifkan template ${t.kode_surat}?`,
+            message: t.is_active
+                ? "Template nonaktif tidak bisa dipilih saat membuat surat baru. Surat yang sudah ada tidak berubah."
+                : "Template akan bisa dipilih lagi saat membuat surat baru.",
+            confirmLabel: t.is_active ? "Ya, Nonaktifkan" : "Ya, Aktifkan",
+            variant: t.is_active ? "danger" : "success",
+            onConfirm: () => router.patch(route("template.status", t.id)),
+        });
+
     const handleSubmit = (e) => {
         e.preventDefault();
-        post(route("template.store"), {
-            onSuccess: () => {
-                setShowModal(false);
-                reset();
-            },
-        });
+        // Tanpa preserveScroll: halaman naik ke pesan hasil di atas daftar
+        const opsi = { onSuccess: () => tutupModal() };
+        if (templateDiubah) {
+            put(route("template.update", templateDiubah.id), opsi);
+        } else {
+            post(route("template.store"), opsi);
+        }
     };
+
+    const berbasisRole = (t) => (t.rute_approvals || []).some((r) => r.tipe_penyetuju === "role");
+    const aktifTanpaRute = templates.filter((t) => t.is_active && !(t.rute_approvals || []).length);
 
     return (
         <AuthenticatedLayout
@@ -119,10 +169,18 @@ export default function Index({ auth, templates, jabatans }) {
                         <h3 className="text-lg font-medium text-gray-900">
                             Daftar Template Surat Resmi
                         </h3>
-                        <PrimaryButton onClick={() => setShowModal(true)}>
+                        <PrimaryButton onClick={bukaTemplateBaru}>
                             + Buat Template Baru
                         </PrimaryButton>
                     </div>
+
+                    {aktifTanpaRute.length > 0 && (
+                        <div className="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+                            <strong>{aktifTanpaRute.length} template aktif belum punya rute persetujuan.</strong>{" "}
+                            Surat dari template tersebut otomatis dikirim ke Direktur Utama untuk disetujui.
+                            Atur rutenya lewat tombol <em>Ubah</em> ({aktifTanpaRute.map((t) => t.kode_surat).join(", ")}).
+                        </div>
+                    )}
 
                     {/* TABEL DAFTAR TEMPLATE */}
                     <div className="bg-white shadow sm:rounded-lg overflow-x-auto border">
@@ -143,6 +201,9 @@ export default function Index({ auth, templates, jabatans }) {
                                     </th>
                                     <th className="px-6 py-3 text-left font-bold text-gray-500 uppercase">
                                         Status
+                                    </th>
+                                    <th className="px-6 py-3 text-left font-bold text-gray-500 uppercase">
+                                        Aksi
                                     </th>
                                 </tr>
                             </thead>
@@ -183,9 +244,9 @@ export default function Index({ auth, templates, jabatans }) {
                                                     )}
                                                 </div>
                                             ) : (
-                                                <span className="text-gray-400 text-xs italic">
-                                                    Tanpa Approval (Langsung
-                                                    Terbit)
+                                                <span className="inline-flex text-xs font-semibold bg-amber-50 text-amber-800 px-2 py-1 rounded border border-amber-300">
+                                                    Belum ada rute persetujuan:
+                                                    otomatis ke Direktur Utama
                                                 </span>
                                             )}
                                         </td>
@@ -202,6 +263,30 @@ export default function Index({ auth, templates, jabatans }) {
                                                     : "Non-Aktif"}
                                             </span>
                                         </td>
+                                        <td className="px-6 py-4">
+                                            <div className="flex flex-wrap gap-2">
+                                                {berbasisRole(t) ? (
+                                                    <span className="text-[11px] text-gray-400 italic">
+                                                        Dikelola modul SPJ
+                                                    </span>
+                                                ) : (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => bukaUbah(t)}
+                                                        className="text-xs bg-white hover:bg-indigo-50 text-indigo-700 px-3 py-1.5 rounded font-bold border border-indigo-300"
+                                                    >
+                                                        Ubah
+                                                    </button>
+                                                )}
+                                                <button
+                                                    type="button"
+                                                    onClick={() => ubahStatus(t)}
+                                                    className="text-xs bg-white hover:bg-gray-100 text-gray-700 px-3 py-1.5 rounded font-bold border"
+                                                >
+                                                    {t.is_active ? "Nonaktifkan" : "Aktifkan"}
+                                                </button>
+                                            </div>
+                                        </td>
                                     </tr>
                                 ))}
                             </tbody>
@@ -211,16 +296,23 @@ export default function Index({ auth, templates, jabatans }) {
                     {/* MODAL EDIT & LIVE PREVIEW SPLIT VIEW 2 KOLOM */}
                     <Modal
                         show={showModal}
-                        onClose={() => setShowModal(false)}
+                        onClose={tutupModal}
                         maxWidth="7xl"
                     >
                         <form onSubmit={handleSubmit} className="p-6">
                             <div className="flex justify-between items-center border-b pb-3 mb-4">
                                 <div>
                                     <h2 className="text-xl font-bold text-gray-900">
-                                        Perancangan Master Template & Live
-                                        Preview
+                                        {templateDiubah
+                                            ? `Ubah Template ${templateDiubah.kode_surat}`
+                                            : "Perancangan Master Template & Live Preview"}
                                     </h2>
+                                    {templateDiubah && (
+                                        <p className="mt-1 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded px-2 py-1">
+                                            Kode surat tidak dapat diubah (bagian nomor surat yang sudah terbit).
+                                            Rute baru berlaku untuk surat yang dibuat setelah disimpan; draf yang ada tetap memakai rute lamanya.
+                                        </p>
+                                    )}
                                     <p className="text-xs text-gray-500">
                                         Kelola struktur teks di sebelah kiri dan
                                         lihat hasil simulasi cetak A4 di sebelah
@@ -229,7 +321,7 @@ export default function Index({ auth, templates, jabatans }) {
                                 </div>
                                 <button
                                     type="button"
-                                    onClick={() => setShowModal(false)}
+                                    onClick={tutupModal}
                                     className="text-gray-400 hover:text-gray-600 font-bold"
                                 >
                                     ✕
@@ -264,7 +356,7 @@ export default function Index({ auth, templates, jabatans }) {
                                         <div>
                                             <InputLabel value="Kode Surat" />
                                             <TextInput
-                                                className="mt-1 block w-full text-xs font-mono"
+                                                className="mt-1 block w-full text-xs font-mono disabled:bg-gray-100 disabled:text-gray-500"
                                                 value={data.kode_surat}
                                                 onChange={(e) =>
                                                     setData(
@@ -274,6 +366,7 @@ export default function Index({ auth, templates, jabatans }) {
                                                 }
                                                 placeholder="Misal: SPJ-PD"
                                                 required
+                                                disabled={Boolean(templateDiubah)}
                                             />
                                             <InputError
                                                 message={errors.kode_surat}
@@ -370,6 +463,15 @@ export default function Index({ auth, templates, jabatans }) {
                                                 + Tambah TTD
                                             </button>
                                         </div>
+                                        <InputError
+                                            className="mb-2"
+                                            message={
+                                                errors.rute_approvals ||
+                                                Object.entries(errors).find(([k]) =>
+                                                    k.startsWith("rute_approvals."),
+                                                )?.[1]
+                                            }
+                                        />
 
                                         {data.rute_approvals.map(
                                             (rute, index) => (
@@ -561,10 +663,9 @@ export default function Index({ auth, templates, jabatans }) {
                                                     )}
                                                 </div>
                                             ) : (
-                                                <div className="text-center text-gray-400 italic text-[10px] py-2 border border-dashed rounded">
-                                                    Surat ini disetujui langsung
-                                                    tanpa rute approval
-                                                    bertingkat.
+                                                <div className="text-center text-amber-800 bg-amber-50 text-[10px] py-2 border border-dashed border-amber-300 rounded">
+                                                    Tambahkan minimal satu
+                                                    langkah persetujuan (wajib).
                                                 </div>
                                             )}
                                         </div>
@@ -574,17 +675,18 @@ export default function Index({ auth, templates, jabatans }) {
 
                             {/* FOOTER ACTION MODAL */}
                             <div className="flex justify-end gap-3 border-t pt-4 mt-4">
-                                <SecondaryButton
-                                    onClick={() => setShowModal(false)}
-                                >
+                                <SecondaryButton onClick={tutupModal}>
                                     Batal
                                 </SecondaryButton>
                                 <PrimaryButton disabled={processing}>
-                                    Simpan Master Template
+                                    {templateDiubah
+                                        ? "Simpan Perubahan"
+                                        : "Simpan Master Template"}
                                 </PrimaryButton>
                             </div>
                         </form>
                     </Modal>
+                    {dialogKonfirmasi}
                 </div>
             </div>
         </AuthenticatedLayout>

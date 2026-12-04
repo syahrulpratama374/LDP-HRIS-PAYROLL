@@ -1,10 +1,129 @@
-import React from "react";
+import React, { useState } from "react";
 import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout";
 import { Head, router } from "@inertiajs/react";
 import { SearchX } from "lucide-react";
 import SecondaryButton from "@/Components/SecondaryButton";
 import TableToolbar, { FilterSelect } from "@/Components/TableToolbar";
 import Pagination from "@/Components/Pagination";
+import Modal from "@/Components/Modal";
+
+/** Data lama/baru disimpan sebagai teks JSON; null bila bukan JSON objek. */
+const bacaJson = (teks) => {
+    if (!teks) return null;
+    try {
+        const hasil = JSON.parse(teks);
+        return hasil && typeof hasil === "object" ? hasil : null;
+    } catch {
+        return null;
+    }
+};
+
+const teksNilai = (nilai) => {
+    if (nilai === null || nilai === undefined || nilai === "") return "–";
+    if (typeof nilai === "object") return JSON.stringify(nilai);
+    return String(nilai);
+};
+
+/** Daftar perubahan per kunci (lama → baru); kunci yang nilainya sama dilewati. */
+const daftarPerubahan = (lama, baru) => {
+    const kunci = [...new Set([...Object.keys(lama ?? {}), ...Object.keys(baru ?? {})])];
+    return kunci
+        .filter((k) => JSON.stringify(lama?.[k]) !== JSON.stringify(baru?.[k]))
+        .map((k) => ({
+            kunci: k,
+            lama: lama && k in lama ? teksNilai(lama[k]) : null,
+            baru: baru && k in baru ? teksNilai(baru[k]) : null,
+        }));
+};
+
+const MAKS_RINGKAS = 3;
+
+function RingkasanDetail({ log, onLihat }) {
+    if (!log.data_lama && !log.data_baru) {
+        return <span className="text-xs text-gray-400 italic">Tidak ada payload data</span>;
+    }
+
+    const lama = bacaJson(log.data_lama);
+    const baru = bacaJson(log.data_baru);
+    const bukanJson = (log.data_lama && !lama) || (log.data_baru && !baru);
+    const perubahan = bukanJson ? [] : daftarPerubahan(lama, baru);
+
+    return (
+        <div className="min-w-0 space-y-1">
+            {bukanJson ? (
+                <p className="text-xs text-gray-600 line-clamp-2 break-all">
+                    {log.data_baru || log.data_lama}
+                </p>
+            ) : (
+                <ul className="space-y-0.5 text-xs">
+                    {perubahan.slice(0, MAKS_RINGKAS).map((p) => (
+                        <li key={p.kunci} className="truncate text-gray-700" title={`${p.kunci}: ${p.lama ?? ""} → ${p.baru ?? ""}`}>
+                            <span className="font-semibold text-gray-800">{p.kunci}</span>
+                            {": "}
+                            {p.lama !== null && <span className="text-red-600">{p.lama}</span>}
+                            {p.lama !== null && p.baru !== null && " → "}
+                            {p.baru !== null && <span className="text-green-700">{p.baru}</span>}
+                        </li>
+                    ))}
+                    {perubahan.length > MAKS_RINGKAS && (
+                        <li className="text-gray-400">+{perubahan.length - MAKS_RINGKAS} perubahan lain</li>
+                    )}
+                </ul>
+            )}
+            <button
+                type="button"
+                onClick={() => onLihat(log)}
+                className="text-xs font-bold text-indigo-600 hover:text-indigo-800 hover:underline"
+            >
+                Lihat detail
+            </button>
+        </div>
+    );
+}
+
+const rapikanJson = (teks) => {
+    const data = bacaJson(teks);
+    return data ? JSON.stringify(data, null, 2) : teks;
+};
+
+function DialogDetail({ log, onClose }) {
+    return (
+        <Modal show={Boolean(log)} onClose={onClose} maxWidth="2xl">
+            {log && (
+                <div className="p-6">
+                    <h2 className="text-lg font-bold text-gray-900">Detail Perubahan</h2>
+                    <p className="mt-1 text-sm text-gray-600 break-words">
+                        <span className="font-semibold">{log.modul}</span> · {log.aksi}
+                    </p>
+                    <p className="text-xs text-gray-500">
+                        {log.user?.name || "System Auto"} ·{" "}
+                        {new Date(log.waktu).toLocaleString("id-ID")}
+                    </p>
+                    <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+                        {[
+                            ["Data Lama", log.data_lama, "bg-red-50 border-red-100", "text-red-600"],
+                            ["Data Baru", log.data_baru, "bg-green-50 border-green-100", "text-green-700"],
+                        ].map(([judul, isi, warna, warnaJudul]) => (
+                            <div key={judul} className="min-w-0">
+                                <span className={`mb-1 block text-xs font-bold ${warnaJudul}`}>{judul}</span>
+                                {isi ? (
+                                    <pre className={`max-h-[60vh] overflow-auto whitespace-pre-wrap break-all rounded border p-3 text-xs text-gray-700 ${warna}`}>
+                                        {rapikanJson(isi)}
+                                    </pre>
+                                ) : (
+                                    <p className="text-xs italic text-gray-400">Tidak ada</p>
+                                )}
+                            </div>
+                        ))}
+                    </div>
+                    <div className="mt-6 flex justify-end">
+                        <SecondaryButton onClick={onClose}>Tutup</SecondaryButton>
+                    </div>
+                </div>
+            )}
+        </Modal>
+    );
+}
 
 const warnaAksi = (aksi = "") => {
     if (aksi.includes("Create") || aksi.includes("Tambah")) return "bg-green-100 text-green-800";
@@ -20,6 +139,7 @@ export default function Index({
     aksis = [],
 }) {
     const daftar = logs?.data ?? [];
+    const [logDetail, setLogDetail] = useState(null);
     const adaFilterAktif = Boolean(filters.search || filters.modul || filters.aksi);
 
     // Kirim parameter ke server; parameter kosong dibuang agar URL tetap bersih.
@@ -88,7 +208,14 @@ export default function Index({
                         </TableToolbar>
 
                         <div className="overflow-x-auto">
-                            <table className="w-full min-w-[56rem] divide-y divide-gray-200">
+                            {/* Lebar kolom tetap: isi panjang dibungkus/diringkas, tidak menggeser tabel */}
+                            <table className="w-full min-w-[48rem] table-fixed divide-y divide-gray-200">
+                                <colgroup>
+                                    <col className="w-28" />
+                                    <col className="w-40" />
+                                    <col className="w-[34%]" />
+                                    <col />
+                                </colgroup>
                                 <thead className="bg-gray-900 text-white">
                                     <tr>
                                         <th className="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider">
@@ -100,7 +227,7 @@ export default function Index({
                                         <th className="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider">
                                             Modul & Aksi
                                         </th>
-                                        <th className="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider w-1/3">
+                                        <th className="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider">
                                             Detail Perubahan
                                         </th>
                                     </tr>
@@ -140,47 +267,23 @@ export default function Index({
                                                         {new Date(log.waktu).toLocaleTimeString("id-ID")}
                                                     </div>
                                                 </td>
-                                                <td className="px-6 py-4 border-b whitespace-nowrap">
+                                                <td className="px-6 py-4 border-b break-words">
                                                     <span className="font-bold text-indigo-600">
                                                         {log.user?.name || "System Auto"}
                                                     </span>
                                                 </td>
-                                                <td className="px-6 py-4 border-b whitespace-nowrap">
-                                                    <div className="font-semibold text-gray-800">
+                                                <td className="px-6 py-4 border-b">
+                                                    <div className="font-semibold text-gray-800 break-words">
                                                         {log.modul}
                                                     </div>
                                                     <span
-                                                        className={`px-2 py-0.5 mt-1 inline-flex text-xs leading-5 font-bold rounded-full ${warnaAksi(log.aksi ?? "")}`}
+                                                        className={`px-2 py-0.5 mt-1 inline-block max-w-full whitespace-normal break-words text-xs leading-5 font-bold rounded-xl ${warnaAksi(log.aksi ?? "")}`}
                                                     >
                                                         {log.aksi}
                                                     </span>
                                                 </td>
                                                 <td className="px-6 py-4 border-b">
-                                                    {log.data_lama && (
-                                                        <div className="mb-2">
-                                                            <span className="text-xs font-bold text-red-500 block mb-1">
-                                                                Data Lama:
-                                                            </span>
-                                                            <pre className="text-xs text-gray-600 bg-red-50 p-2 rounded border border-red-100 overflow-x-auto break-all">
-                                                                {log.data_lama}
-                                                            </pre>
-                                                        </div>
-                                                    )}
-                                                    {log.data_baru && (
-                                                        <div>
-                                                            <span className="text-xs font-bold text-green-500 block mb-1">
-                                                                Data Baru:
-                                                            </span>
-                                                            <pre className="text-xs text-gray-600 bg-green-50 p-2 rounded border border-green-100 overflow-x-auto break-all">
-                                                                {log.data_baru}
-                                                            </pre>
-                                                        </div>
-                                                    )}
-                                                    {!log.data_lama && !log.data_baru && (
-                                                        <span className="text-xs text-gray-400 italic">
-                                                            Tidak ada payload data
-                                                        </span>
-                                                    )}
+                                                    <RingkasanDetail log={log} onLihat={setLogDetail} />
                                                 </td>
                                             </tr>
                                         ))
@@ -188,6 +291,8 @@ export default function Index({
                                 </tbody>
                             </table>
                         </div>
+
+                        <DialogDetail log={logDetail} onClose={() => setLogDetail(null)} />
 
                         <Pagination
                             paginator={logs}

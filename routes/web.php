@@ -145,6 +145,8 @@ Route::middleware(['auth', 'verified', 'dynamic.role'])->group(function () {
     Route::prefix('persuratan')->group(function () {
         Route::get('/template', [MasterTemplateController::class, 'index'])->name('template.index');
         Route::post('/template', [MasterTemplateController::class, 'store'])->name('template.store');
+        Route::put('/template/{id}', [MasterTemplateController::class, 'update'])->whereNumber('id')->name('template.update');
+        Route::patch('/template/{id}/status', [MasterTemplateController::class, 'ubahStatus'])->whereNumber('id')->name('template.status');
 
         Route::get('/keluar', [SuratKeluarController::class, 'index'])->name('keluar.index');
         Route::get('/keluar/create', [SuratKeluarController::class, 'create'])->name('keluar.create');
