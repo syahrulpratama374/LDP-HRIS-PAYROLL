@@ -2,6 +2,7 @@ import React from "react";
 import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout";
 import { Head, useForm, router } from "@inertiajs/react";
 import { useConfirmDialog } from "@/Components/ConfirmDialog";
+import PesanFlash from "@/Components/PesanFlash";
 
 export default function Index({ auth, delegasis, karyawans }) {
     // Mengecek apakah user adalah Admin/HC (Role 1 & 3) atau Supervisor (Role 5)
@@ -91,6 +92,7 @@ export default function Index({ auth, delegasis, karyawans }) {
 
             <div className="py-12">
                 <div className="max-w-7xl mx-auto sm:px-6 lg:px-8">
+                    <PesanFlash />
                     {/* Pesan Error Global (Misal: Bentrok Tanggal) */}
                     {errors.error && (
                         <div className="mb-4 p-4 bg-red-100 border-l-4 border-red-500 text-red-700 font-medium">

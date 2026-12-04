@@ -7,6 +7,7 @@ import PrimaryButton from "@/Components/PrimaryButton";
 import SecondaryButton from "@/Components/SecondaryButton";
 import InputError from "@/Components/InputError";
 import Modal from "@/Components/Modal";
+import PesanFlash from "@/Components/PesanFlash";
 import ReactQuill from "react-quill";
 import "react-quill/dist/quill.snow.css";
 
@@ -113,6 +114,7 @@ export default function Index({ auth, templates, jabatans }) {
 
             <div className="py-8">
                 <div className="max-w-7xl mx-auto sm:px-6 lg:px-8">
+                    <PesanFlash />
                     <div className="flex justify-between items-center mb-6">
                         <h3 className="text-lg font-medium text-gray-900">
                             Daftar Template Surat Resmi

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\DelegasiWewenang;
 use App\Models\Karyawan;
+use App\Services\AuditPersuratan;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 
@@ -75,7 +76,7 @@ class DelegasiWewenangController extends Controller
             return redirect()->back()->withErrors(['error' => 'Anda sudah memiliki pendelegasian wewenang yang aktif pada rentang tanggal tersebut.']);
         }
 
-        DelegasiWewenang::create([
+        $delegasi = DelegasiWewenang::create([
             'pemberi_id' => $pemberiId,
             'penerima_id' => $request->penerima_id,
             'tgl_mulai' => $request->tgl_mulai,
@@ -84,6 +85,9 @@ class DelegasiWewenangController extends Controller
             'status' => 'Aktif',
         ]);
 
+        $audit = app(AuditPersuratan::class);
+        $audit->catat(AuditPersuratan::MODUL_DELEGASI, "Buat Delegasi Wewenang #{$delegasi->id}", null, $audit->keadaanDelegasi($delegasi));
+
         return redirect()->back()->with('success', 'Wewenang approval berhasil didelegasikan.');
     }
 
@@ -91,9 +95,14 @@ class DelegasiWewenangController extends Controller
     public function updateStatus($id)
     {
         $delegasi = DelegasiWewenang::findOrFail($id);
+        $statusLama = $delegasi->status;
         $delegasi->update([
             'status' => $delegasi->status === 'Aktif' ? 'Dicabut' : 'Aktif',
         ]);
+
+        app(AuditPersuratan::class)->catat(AuditPersuratan::MODUL_DELEGASI,
+            "Ubah Status Delegasi Wewenang #{$delegasi->id} ({$statusLama} → {$delegasi->status})",
+            ['status' => $statusLama], ['status' => $delegasi->status]);
 
         return redirect()->back()->with('success', 'Status delegasi wewenang diperbarui.');
     }
@@ -101,7 +110,10 @@ class DelegasiWewenangController extends Controller
     // Menghapus data delegasi
     public function destroy($id)
     {
-        DelegasiWewenang::findOrFail($id)->delete();
+        $delegasi = DelegasiWewenang::findOrFail($id);
+        $audit = app(AuditPersuratan::class);
+        $audit->catat(AuditPersuratan::MODUL_DELEGASI, "Hapus Delegasi Wewenang #{$delegasi->id}", $audit->keadaanDelegasi($delegasi));
+        $delegasi->delete();
 
         return redirect()->back()->with('success', 'Arsip delegasi dihapus.');
     }

@@ -14,6 +14,7 @@ use App\Models\SuratKeluar;
 use App\Models\UnitPenerbitSurat;
 use App\Models\User;
 use App\Services\AksesSuratKeluar;
+use App\Services\AuditPersuratan;
 use App\Services\KarantinaBerkasPersuratan;
 use App\Services\OtorisasiApprovalSurat;
 use App\Services\PenomoranSuratService;
@@ -105,6 +106,13 @@ class SuratKeluarController extends Controller
             ]);
         }
 
+        DB::transaction(fn () => $this->simpanDrafBaru($request, $template));
+
+        return redirect()->route('keluar.index')->with('success', 'Draft surat berhasil diajukan dan masuk ke antrean persetujuan.');
+    }
+
+    private function simpanDrafBaru(Request $request, MasterTemplateSurat $template): SuratKeluar
+    {
         $surat = new SuratKeluar;
         $surat->template_id = $template->id;
         $surat->unit_penerbit_id = $request->unit_penerbit_id;
@@ -155,7 +163,15 @@ class SuratKeluarController extends Controller
             }
         }
 
-        return redirect()->route('keluar.index')->with('success', 'Draft surat berhasil diajukan dan masuk ke antrean persetujuan.');
+        $surat->setRelation('template', $template)->load('unitPenerbit:id,kode');
+        $audit = $this->audit();
+        $audit->catat(AuditPersuratan::MODUL_SURAT, 'Buat Draf Surat Keluar '.$audit->sebutanSurat($surat), null, $audit->keadaanSurat($surat) + [
+            'isi' => $audit->sidikIsi($surat->isi_surat_final),
+            'jumlah_langkah' => ApprovalSuratKeluar::where('surat_keluar_id', $surat->id)->count(),
+            'jumlah_lampiran' => LampiranSuratKeluar::where('surat_keluar_id', $surat->id)->count(),
+        ]);
+
+        return $surat;
     }
 
     public function edit($id)
@@ -187,7 +203,9 @@ class SuratKeluarController extends Controller
         ]);
 
         $pesan = DB::transaction(function () use ($request, $surat) {
-            $surat = SuratKeluar::lockForUpdate()->findOrFail($surat->id);
+            $surat = SuratKeluar::with(['template:id,kode_surat', 'unitPenerbit:id,kode'])->lockForUpdate()->findOrFail($surat->id);
+            $audit = $this->audit();
+            $sebelum = $audit->keadaanSurat($surat) + ['isi' => $audit->sidikIsi($surat->isi_surat_final)];
             $ditolak = $surat->status_approval === 'Ditolak';
             $isiBerubah = $surat->isi_surat_final !== $request->isi_surat_final
                 || (int) $surat->karyawan_id !== (int) $request->karyawan_id
@@ -222,6 +240,17 @@ class SuratKeluarController extends Controller
                 'status_approval' => 'Menunggu_Approval',
                 'catatan_revisi' => null,
             ]);
+
+            $sesudah = $audit->keadaanSurat($surat->load('unitPenerbit:id,kode')) + ['isi' => $audit->sidikIsi($surat->isi_surat_final)];
+            [$lama, $baru] = $audit->selisih($sebelum, $sesudah);
+            if ($aksiRiwayat || $baru !== []) {
+                $judul = match ($aksiRiwayat) {
+                    'Diajukan Ulang' => 'Ajukan Ulang Surat Keluar ',
+                    'Persetujuan Direset' => 'Reset Persetujuan Surat Keluar ',
+                    default => 'Ubah Draf Surat Keluar ',
+                };
+                $audit->catat(AuditPersuratan::MODUL_SURAT, $judul.$audit->sebutanSurat($surat), $lama, $baru);
+            }
 
             return match ($aksiRiwayat) {
                 'Diajukan Ulang' => 'Perbaikan surat disimpan dan diajukan ulang mulai dari langkah persetujuan pertama.',
@@ -267,12 +296,13 @@ class SuratKeluarController extends Controller
 
         try {
             DB::transaction(function () use ($request, $surat, $langkah) {
-                $surat = SuratKeluar::lockForUpdate()->findOrFail($surat->id);
+                $surat = SuratKeluar::with(['template:id,kode_surat', 'unitPenerbit:id,kode'])->lockForUpdate()->findOrFail($surat->id);
                 $antrean = $this->langkahAktifUntukDiproses($surat, true);
                 if ($antrean->id !== $langkah->id) {
                     throw new \DomainException('Tahap persetujuan ini sudah diproses. Muat ulang halaman.');
                 }
 
+                $sebelum = $this->audit()->keadaanSurat($surat);
                 $antrean->update([
                     'status' => 'Ditolak',
                     'user_id_aktual' => $request->user()->id,
@@ -286,6 +316,12 @@ class SuratKeluarController extends Controller
                     'aksi' => 'Ditolak',
                     'catatan' => $request->catatan,
                 ]);
+
+                $audit = $this->audit();
+                $audit->catat(AuditPersuratan::MODUL_SURAT,
+                    'Tolak Surat Keluar '.$audit->sebutanSurat($surat).' di langkah '.$antrean->urutan_langkah,
+                    $sebelum,
+                    $audit->keadaanSurat($surat) + ['langkah' => ['urutan' => $antrean->urutan_langkah, 'label_ttd' => $antrean->label_ttd]]);
             });
         } catch (\DomainException $e) {
             return redirect()->back()->with('error', $e->getMessage());
@@ -324,12 +360,18 @@ class SuratKeluarController extends Controller
     {
         try {
             DB::transaction(function () use ($surat, $request, $statusAwal, $aksi) {
-                $surat = SuratKeluar::lockForUpdate()->findOrFail($surat->id);
+                $surat = SuratKeluar::with(['template:id,kode_surat', 'unitPenerbit:id,kode'])->lockForUpdate()->findOrFail($surat->id);
                 if ($surat->status !== $statusAwal) {
                     throw new \DomainException('Status surat sudah berubah. Muat ulang halaman.');
                 }
 
+                $audit = $this->audit();
+                $sebelum = $audit->keadaanSurat($surat);
                 $surat->update(['status' => 'Batal', 'alasan_batal' => $request->alasan]);
+                // Alasan tidak disalin ke Audit Trail (bisa memuat keterangan pribadi); teksnya ada di riwayat surat
+                $audit->catat(AuditPersuratan::MODUL_SURAT,
+                    ($aksi === 'Dicabut' ? 'Cabut' : 'Batalkan').' Surat Keluar '.$audit->sebutanSurat($surat),
+                    $sebelum, $audit->keadaanSurat($surat) + ['ada_alasan' => $request->filled('alasan')]);
                 RiwayatSuratApproval::create([
                     'surat_keluar_id' => $surat->id,
                     'user_id' => $request->user()->id,
@@ -366,10 +408,24 @@ class SuratKeluarController extends Controller
         $this->tolakBilaSudahTerbit($surat, 'Surat yang sudah terbit tidak dapat dihapus.');
         $this->pastikanPembuatDraf($surat);
 
+        // Riwayat persetujuan ikut terhapus (FK CASCADE) bila draf dihapus: draf yang sudah pernah diproses
+        // hanya boleh dibatalkan (keputusan pengguna 2026-12-04)
+        $pernahDiproses = RiwayatSuratApproval::where('surat_keluar_id', $surat->id)->exists()
+            || ApprovalSuratKeluar::where('surat_keluar_id', $surat->id)->where('status', '!=', 'Menunggu')->exists();
+        if ($pernahDiproses) {
+            return redirect()->route('keluar.index')->with('error', 'Draf ini sudah punya riwayat persetujuan sehingga tidak dapat dihapus. Gunakan Batalkan agar riwayatnya tetap tersimpan.');
+        }
+
         // Berkas TTD & lampiran draf dikarantina (bukan dihapus) setelah baris surat terhapus
         $ttd = ApprovalSuratKeluar::where('surat_keluar_id', $surat->id)->whereNotNull('ttd_image_path')->pluck('ttd_image_path')->all();
         $lampiran = LampiranSuratKeluar::where('surat_keluar_id', $surat->id)->pluck('file_path')->all();
-        $surat->delete();
+        DB::transaction(function () use ($surat, $lampiran) {
+            $audit = $this->audit();
+            $surat->load(['template:id,kode_surat', 'unitPenerbit:id,kode']);
+            $audit->catat(AuditPersuratan::MODUL_SURAT, 'Hapus Draf Surat Keluar '.$audit->sebutanSurat($surat),
+                $audit->keadaanSurat($surat) + ['isi' => $audit->sidikIsi($surat->isi_surat_final), 'jumlah_lampiran' => count($lampiran)]);
+            $surat->delete();
+        });
         $karantina = app(KarantinaBerkasPersuratan::class);
         $karantina->karantina($ttd, 'ttd');
         $karantina->karantina($lampiran, 'lampiran');
@@ -478,6 +534,20 @@ class SuratKeluarController extends Controller
                     throw new \DomainException('Tahap persetujuan ini sudah diproses. Muat ulang halaman.');
                 }
 
+                $audit = $this->audit();
+                $sebelum = $audit->keadaanSurat($surat);
+                $dataLangkah = ['langkah' => [
+                    'urutan' => $antrean->urutan_langkah,
+                    'label_ttd' => $antrean->label_ttd,
+                    // Dasar wewenang tanpa nama: pejabat langkah, Plt (delegasi), atau eskalasi
+                    'dasar' => match (true) {
+                        $teksEskalasi !== null => str_starts_with($keteranganApproval, 'Disetujui oleh Plt.') ? 'Plt Eskalasi' : 'Eskalasi',
+                        str_starts_with($keteranganApproval, 'Disetujui oleh Plt.') => 'Plt',
+                        default => 'Pejabat',
+                    },
+                    'jenis_ttd' => $jenisTtd,
+                ]];
+
                 $antrean->update([
                     'status' => 'Disetujui',
                     'user_id_aktual' => $user->id,
@@ -498,6 +568,8 @@ class SuratKeluarController extends Controller
                         'aksi' => 'Disetujui Parsial',
                         'catatan' => $keteranganApproval,
                     ]);
+                    $audit->catat(AuditPersuratan::MODUL_SURAT,
+                        "Setujui Langkah {$antrean->urutan_langkah} Surat Keluar ".$audit->sebutanSurat($surat), null, $dataLangkah);
 
                     return null;
                 }
@@ -522,6 +594,8 @@ class SuratKeluarController extends Controller
                     'aksi' => 'Terbit',
                     'catatan' => 'Surat disetujui penuh dan resmi diterbitkan.'.($teksEskalasi ? ' '.$teksEskalasi.'.' : ''),
                 ]);
+                $audit->catat(AuditPersuratan::MODUL_SURAT, 'Terbitkan Surat Keluar '.$nomor,
+                    $sebelum, $audit->keadaanSurat($surat->load('unitPenerbit:id,kode')) + $dataLangkah);
 
                 return $nomor;
             }, 3);
@@ -760,6 +834,11 @@ class SuratKeluarController extends Controller
         ])->setPaper('a4', 'portrait');
 
         return $pdf->stream($filename);
+    }
+
+    private function audit(): AuditPersuratan
+    {
+        return app(AuditPersuratan::class);
     }
 
     /** Dipakai daftar surat untuk menampilkan tombol Setujui. */
