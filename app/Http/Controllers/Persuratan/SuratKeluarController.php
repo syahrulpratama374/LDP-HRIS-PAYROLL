@@ -18,6 +18,7 @@ use App\Services\AuditPersuratan;
 use App\Services\KarantinaBerkasPersuratan;
 use App\Services\OtorisasiApprovalSurat;
 use App\Services\PenomoranSuratService;
+use App\Services\SanitasiHtmlSurat;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
@@ -78,7 +79,9 @@ class SuratKeluarController extends Controller
         $templates = MasterTemplateSurat::with('ruteApprovals.jabatan')
             ->where('is_active', true)
             ->tanpaRuteRole()
-            ->get();
+            ->get()
+            // Konten lama di DB disaring saat dikirim (dirender sebagai HTML di pratinjau); DB tidak diubah
+            ->each(fn (MasterTemplateSurat $t) => $t->konten = $this->saringHtml($t->konten));
 
         return Inertia::render('Persuratan/Keluar/Create', [
             'templates' => $templates,
@@ -118,7 +121,7 @@ class SuratKeluarController extends Controller
         $surat->unit_penerbit_id = $request->unit_penerbit_id;
         $surat->karyawan_id = $request->karyawan_id;
         $surat->created_by = auth()->id();
-        $surat->isi_surat_final = $request->isi_surat_final;
+        $surat->isi_surat_final = $this->saringHtml($request->isi_surat_final);
         $surat->nomor_surat = null; // Nomor diterbitkan otomatis saat approval terakhir
         $surat->status = 'Draft';
         $surat->status_approval = 'Menunggu_Approval';
@@ -181,7 +184,8 @@ class SuratKeluarController extends Controller
         $this->pastikanPembuatDraf($surat);
 
         return Inertia::render('Persuratan/Keluar/Edit', [
-            'surat' => $surat->only(['id', 'karyawan_id', 'unit_penerbit_id', 'isi_surat_final', 'catatan_revisi']),
+            'surat' => ['isi_surat_final' => $this->saringHtml($surat->isi_surat_final)]
+                + $surat->only(['id', 'karyawan_id', 'unit_penerbit_id', 'catatan_revisi']),
             'karyawans' => $this->daftarKaryawanTujuan(),
             'unitPenerbits' => $this->daftarUnitPenerbit(),
             // Draf lama tanpa penerbit: usulkan unit departemen pembuat (bila ada)
@@ -202,12 +206,14 @@ class SuratKeluarController extends Controller
             'isi_surat_final' => 'required|string',
         ]);
 
-        $pesan = DB::transaction(function () use ($request, $surat) {
+        $isiBaru = $this->saringHtml($request->isi_surat_final);
+
+        $pesan = DB::transaction(function () use ($request, $surat, $isiBaru) {
             $surat = SuratKeluar::with(['template:id,kode_surat', 'unitPenerbit:id,kode'])->lockForUpdate()->findOrFail($surat->id);
             $audit = $this->audit();
             $sebelum = $audit->keadaanSurat($surat) + ['isi' => $audit->sidikIsi($surat->isi_surat_final)];
             $ditolak = $surat->status_approval === 'Ditolak';
-            $isiBerubah = $surat->isi_surat_final !== $request->isi_surat_final
+            $isiBerubah = $surat->isi_surat_final !== $isiBaru
                 || (int) $surat->karyawan_id !== (int) $request->karyawan_id
                 || (int) $surat->unit_penerbit_id !== (int) $request->unit_penerbit_id;
             $sudahAdaPersetujuan = ApprovalSuratKeluar::where('surat_keluar_id', $surat->id)->where('status', 'Disetujui')->exists();
@@ -236,7 +242,7 @@ class SuratKeluarController extends Controller
             $surat->update([
                 'unit_penerbit_id' => $request->unit_penerbit_id,
                 'karyawan_id' => $request->karyawan_id,
-                'isi_surat_final' => $request->isi_surat_final,
+                'isi_surat_final' => $isiBaru,
                 'status_approval' => 'Menunggu_Approval',
                 'catatan_revisi' => null,
             ]);
@@ -830,10 +836,16 @@ class SuratKeluarController extends Controller
         $pdf = Pdf::loadView('pdf.surat', [
             'surat' => $surat,
             'layout' => $layout,
-            'konten' => $surat->isi_surat_final ?? $surat->template->konten,
+            // Disaring saat dirender (termasuk isi lama); isi di DB, termasuk arsip surat terbit, tidak diubah
+            'konten' => $this->saringHtml($surat->isi_surat_final ?? $surat->template->konten),
         ])->setPaper('a4', 'portrait');
 
         return $pdf->stream($filename);
+    }
+
+    private function saringHtml(?string $html): string
+    {
+        return app(SanitasiHtmlSurat::class)->saring($html);
     }
 
     private function audit(): AuditPersuratan

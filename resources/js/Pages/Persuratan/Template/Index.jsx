@@ -511,7 +511,7 @@ export default function Index({ auth, templates, jabatans }) {
 
                                             {/* RENDER BODY TEKS SIMULASI */}
                                             <div
-                                                className="prose prose-sm max-w-none text-justify my-4 leading-relaxed text-gray-800"
+                                                className="isi-surat-html prose prose-sm max-w-none text-justify my-4 leading-relaxed text-gray-800"
                                                 dangerouslySetInnerHTML={{
                                                     __html: renderLivePreview(
                                                         data.konten,

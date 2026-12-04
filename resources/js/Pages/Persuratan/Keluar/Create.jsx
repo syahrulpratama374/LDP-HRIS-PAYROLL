@@ -7,6 +7,7 @@ import SecondaryButton from "@/Components/SecondaryButton";
 import InputError from "@/Components/InputError";
 import ReactQuill from "react-quill";
 import "react-quill/dist/quill.snow.css";
+import escapeHtml from "@/Utils/escapeHtml";
 
 export default function Create({
     auth,
@@ -38,17 +39,19 @@ export default function Create({
                 );
 
                 if (karyawan) {
+                    // Data karyawan disisipkan sebagai teks (di-escape), bukan HTML.
+                    // Fungsi pengganti dipakai agar pola $& / $1 di data tidak ditafsirkan.
                     html = html.replace(
                         /\[nama_karyawan\]/gi,
-                        `<strong>${karyawan.nama_lengkap}</strong>`,
+                        () => `<strong>${escapeHtml(karyawan.nama_lengkap)}</strong>`,
                     );
                     html = html.replace(
                         /\[nik\]/gi,
-                        karyawan.nik_internal || "-",
+                        () => escapeHtml(karyawan.nik_internal || "-"),
                     );
                     html = html.replace(
                         /\[jabatan\]/gi,
-                        karyawan.jabatan?.nama_jabatan || "-",
+                        () => escapeHtml(karyawan.jabatan?.nama_jabatan || "-"),
                     );
                     // Alamat tidak dikirim ke browser (data pribadi): diisi manual oleh pembuat
                     html = html.replace(
@@ -302,7 +305,7 @@ export default function Create({
                                     {selectedTemplate ? (
                                         <>
                                             <div
-                                                className="prose prose-sm max-w-none text-gray-800 flex-grow"
+                                                className="isi-surat-html prose prose-sm max-w-none text-gray-800 flex-grow"
                                                 dangerouslySetInnerHTML={{
                                                     __html: data.isi_surat_final,
                                                 }}

@@ -18,6 +18,14 @@
         .meta-surat td { vertical-align: top; padding: 2px 0; }
         .penerima-block { margin-bottom: 20px; font-size: 11pt; }
         .isi-surat { text-align: justify; margin-bottom: 24px; min-height: 150px; }
+        /* Format editor Quill (rata, inden); sama dengan .isi-surat-html di resources/css/app.css */
+        .isi-surat .ql-align-center { text-align: center; }
+        .isi-surat .ql-align-right { text-align: right; }
+        .isi-surat .ql-align-justify { text-align: justify; }
+        .isi-surat .ql-indent-1 { padding-left: 3em; }
+        .isi-surat .ql-indent-2 { padding-left: 6em; }
+        .isi-surat .ql-indent-3 { padding-left: 9em; }
+        .isi-surat .ql-indent-4 { padding-left: 12em; }
         .lampiran-box { margin-top: 30px; border-top: 1px solid #ddd; padding-top: 10px; font-size: 10pt; color: #555; page-break-inside: avoid; }
     </style>
 </head>

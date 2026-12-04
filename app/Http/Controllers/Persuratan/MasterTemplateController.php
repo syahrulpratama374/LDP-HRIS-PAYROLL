@@ -7,6 +7,7 @@ use App\Models\Jabatan;
 use App\Models\MasterTemplateSurat;
 use App\Models\RuteApprovalTemplate;
 use App\Services\AuditPersuratan;
+use App\Services\SanitasiHtmlSurat;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -16,7 +17,10 @@ class MasterTemplateController extends Controller
 {
     public function index()
     {
-        $templates = MasterTemplateSurat::with(['ruteApprovals.jabatan', 'ruteApprovals.role'])->latest()->get();
+        $penyaring = app(SanitasiHtmlSurat::class);
+        // Konten lama di DB disaring saat dikirim ke halaman; DB tidak diubah
+        $templates = MasterTemplateSurat::with(['ruteApprovals.jabatan', 'ruteApprovals.role'])->latest()->get()
+            ->each(fn (MasterTemplateSurat $t) => $t->konten = $penyaring->saring($t->konten));
 
         // Ambil semua jabatan dan urutkan berdasarkan ID
         $jabatans = Jabatan::orderBy('id', 'asc')->get();
@@ -54,7 +58,7 @@ class MasterTemplateController extends Controller
         $template = MasterTemplateSurat::create([
             'nama_template' => $request->nama_template,
             'kode_surat' => strtoupper(trim($request->kode_surat)),
-            'konten' => $request->konten,
+            'konten' => app(SanitasiHtmlSurat::class)->saring($request->konten),
             'gaya_kepala' => $request->gaya_kepala ?: MasterTemplateSurat::GAYA_BLOK_NOMOR,
             'is_active' => true,
         ]);

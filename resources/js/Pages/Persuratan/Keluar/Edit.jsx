@@ -179,7 +179,7 @@ export default function Edit({
                                     }}
                                 >
                                     <div
-                                        className="prose prose-sm max-w-none text-gray-800"
+                                        className="isi-surat-html prose prose-sm max-w-none text-gray-800"
                                         dangerouslySetInnerHTML={{
                                             __html: data.isi_surat_final,
                                         }}
