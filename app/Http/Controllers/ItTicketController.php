@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\ItTicket;
 use App\Models\RiwayatItTicket;
+use App\Models\User;
 use App\Services\ItTicket\LampiranItTicket;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -17,12 +18,12 @@ class ItTicketController extends Controller
         $user = $request->user();
 
         $tickets = ItTicket::where('user_id', $user->id)
-            ->with('riwayats')
-            ->orderBy('created_at', 'desc')
+            ->with(self::RELASI_RIWAYAT)
+            ->orderBy('created_at', 'desc')->orderBy('id', 'desc')
             ->get();
 
         return Inertia::render('ItTicket/Index', [
-            'tickets' => $tickets,
+            'tickets' => $tickets->map(fn (ItTicket $tiket) => self::dataTiket($tiket)),
         ]);
     }
 
@@ -88,12 +89,21 @@ class ItTicketController extends Controller
             'Akses Ditolak: Monitoring IT Ticket khusus Admin dan tim Human Capital (termasuk GA).'
         );
 
-        $tickets = ItTicket::with(['user.karyawan.departemen', 'riwayats'])
-            ->orderBy('created_at', 'desc')
+        $tickets = ItTicket::with([
+            'user:id,name', 'user.karyawan:id,user_id,nama_lengkap,departemen_id', 'user.karyawan.departemen:id,nama_departemen',
+            ...self::RELASI_RIWAYAT,
+        ])
+            ->orderBy('created_at', 'desc')->orderBy('id', 'desc')
             ->get();
 
         return Inertia::render('ItTicket/AdminIndex', [
-            'tickets' => $tickets,
+            'tickets' => $tickets->map(fn (ItTicket $tiket) => [
+                ...self::dataTiket($tiket),
+                'pelapor' => [
+                    'nama' => self::namaOrang($tiket->user),
+                    'departemen' => $tiket->user?->karyawan?->departemen?->nama_departemen,
+                ],
+            ]),
         ]);
     }
 
@@ -131,5 +141,30 @@ class ItTicketController extends Controller
         ]);
 
         return redirect()->back()->with('success', 'Perkembangan tiket berhasil diperbarui.');
+    }
+
+    /** Relasi riwayat + nama petugas (hanya kolom yang ditampilkan). */
+    private const RELASI_RIWAYAT = ['riwayats.user:id,name', 'riwayats.user.karyawan:id,user_id,nama_lengkap'];
+
+    /**
+     * Data tiket yang dikirim ke halaman: hanya yang ditampilkan (SRS 21 T4).
+     *
+     * @return array<string, mixed>
+     */
+    private static function dataTiket(ItTicket $tiket): array
+    {
+        return [
+            ...$tiket->only(['id', 'judul', 'modul', 'prioritas', 'deskripsi', 'status', 'persentase_progress', 'created_at', 'ada_lampiran']),
+            'riwayats' => $tiket->riwayats->map(fn (RiwayatItTicket $riwayat) => [
+                ...$riwayat->only(['id', 'progress_sebelumnya', 'progress_baru', 'catatan', 'created_at']),
+                'petugas' => self::namaOrang($riwayat->user),
+            ])->values(),
+        ];
+    }
+
+    /** Nama karyawan bila ada, selain itu nama akun (mis. Admin tanpa data karyawan). */
+    private static function namaOrang(?User $user): ?string
+    {
+        return $user?->karyawan?->nama_lengkap ?? $user?->name;
     }
 }

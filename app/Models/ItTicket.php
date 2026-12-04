@@ -65,6 +65,6 @@ class ItTicket extends Model
 
     public function riwayats()
     {
-        return $this->hasMany(RiwayatItTicket::class, 'ticket_id')->orderBy('created_at', 'desc');
+        return $this->hasMany(RiwayatItTicket::class, 'ticket_id')->orderBy('created_at', 'desc')->orderBy('id', 'desc');
     }
 }

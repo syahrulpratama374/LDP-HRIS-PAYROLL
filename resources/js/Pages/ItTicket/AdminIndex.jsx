@@ -82,7 +82,10 @@ export default function AdminIndex({ tickets }) {
                                         tickets.map((t) => (
                                             <tr key={t.id} className="hover:bg-gray-50 transition">
                                                 <td className="px-6 py-4 border-b">
-                                                    <div className="text-sm font-bold text-gray-800">{t.user?.name}</div>
+                                                    <div className="text-sm font-bold text-gray-800">{t.pelapor?.nama}</div>
+                                                    {t.pelapor?.departemen && (
+                                                        <div className="text-xs text-gray-500">{t.pelapor.departemen}</div>
+                                                    )}
                                                     <div className="text-xs text-gray-500 mt-1">
                                                         {formatTanggal(t.created_at)} • {formatWaktu(t.created_at)}
                                                     </div>
