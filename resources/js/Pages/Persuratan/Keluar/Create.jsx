@@ -50,9 +50,10 @@ export default function Create({
                         /\[jabatan\]/gi,
                         karyawan.jabatan?.nama_jabatan || "-",
                     );
+                    // Alamat tidak dikirim ke browser (data pribadi): diisi manual oleh pembuat
                     html = html.replace(
                         /\[alamat\]/gi,
-                        karyawan.alamat_domisili || "-",
+                        "<span class='bg-yellow-200 px-1 rounded'>[Alamat]</span>",
                     );
                 } else {
                     html = html.replace(

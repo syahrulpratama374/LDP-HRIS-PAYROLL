@@ -6,21 +6,25 @@ use App\Models\DelegasiWewenang;
 use App\Models\Karyawan;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
-use Carbon\Carbon;
 
 class DelegasiWewenangController extends Controller
 {
+    /** Kolom karyawan yang dikirim ke halaman (nama, NIK internal, jabatan, departemen). */
+    private const KOLOM_KARYAWAN = ['id', 'nama_lengkap', 'nik_internal', 'jabatan_id', 'departemen_id'];
+
     // Menampilkan daftar delegasi wewenang
     public function index(Request $request)
     {
         $user = $request->user();
         $karyawan = $user->karyawan;
 
-        $query = DelegasiWewenang::with(['pemberi.departemen', 'penerima.departemen']);
+        // Hanya kolom yang ditampilkan halaman; data pribadi karyawan tidak dikirim ke browser
+        $kolom = fn ($q) => $q->select(self::KOLOM_KARYAWAN)->with(['jabatan:id,nama_jabatan', 'departemen:id,nama_departemen']);
+        $query = DelegasiWewenang::with(['pemberi' => $kolom, 'penerima' => $kolom]);
 
         // LOGIKA KEAMANAN: Jika Supervisor (Role 5), hanya bisa lihat miliknya sendiri
         if ($user->role_id == 5) {
-            if (!$karyawan) {
+            if (! $karyawan) {
                 abort(403, 'Anda tidak terdaftar sebagai Karyawan.');
             }
             $query->where('pemberi_id', $karyawan->id);
@@ -29,14 +33,16 @@ class DelegasiWewenangController extends Controller
         $delegasis = $query->orderBy('created_at', 'desc')->get();
 
         // Ambil daftar kandidat pengganti (Kecuali dirinya sendiri)
-        $karyawans = Karyawan::where('status_aktif', true)
+        $karyawans = Karyawan::select(self::KOLOM_KARYAWAN)
+            ->with(['jabatan:id,nama_jabatan', 'departemen:id,nama_departemen'])
+            ->where('status_aktif', true)
             ->where('id', '!=', $karyawan ? $karyawan->id : 0)
             ->orderBy('nama_lengkap')
             ->get();
 
         return Inertia::render('Kepegawaian/Delegasi/Index', [
             'delegasis' => $delegasis,
-            'karyawans' => $karyawans
+            'karyawans' => $karyawans,
         ]);
     }
 
@@ -62,7 +68,7 @@ class DelegasiWewenangController extends Controller
             ->where('status', 'Aktif')
             ->where(function ($query) use ($request) {
                 $query->whereBetween('tgl_mulai', [$request->tgl_mulai, $request->tgl_selesai])
-                      ->orWhereBetween('tgl_selesai', [$request->tgl_mulai, $request->tgl_selesai]);
+                    ->orWhereBetween('tgl_selesai', [$request->tgl_mulai, $request->tgl_selesai]);
             })->exists();
 
         if ($bentrok) {
@@ -86,7 +92,7 @@ class DelegasiWewenangController extends Controller
     {
         $delegasi = DelegasiWewenang::findOrFail($id);
         $delegasi->update([
-            'status' => $delegasi->status === 'Aktif' ? 'Dicabut' : 'Aktif'
+            'status' => $delegasi->status === 'Aktif' ? 'Dicabut' : 'Aktif',
         ]);
 
         return redirect()->back()->with('success', 'Status delegasi wewenang diperbarui.');
@@ -96,6 +102,7 @@ class DelegasiWewenangController extends Controller
     public function destroy($id)
     {
         DelegasiWewenang::findOrFail($id)->delete();
+
         return redirect()->back()->with('success', 'Arsip delegasi dihapus.');
     }
 }

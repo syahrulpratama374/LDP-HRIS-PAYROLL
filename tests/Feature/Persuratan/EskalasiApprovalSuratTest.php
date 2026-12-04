@@ -64,6 +64,17 @@ class EskalasiApprovalSuratTest extends PersuratanTestCase
         return ['can_approve' => $baris['can_approve'], 'eskalasi_aktif' => $baris['eskalasi_aktif']];
     }
 
+    private function terlihat(SuratKeluar $surat, User $user): bool
+    {
+        $ids = [];
+        $this->actingAs($user)->get(route('keluar.index'))
+            ->assertInertia(function ($p) use (&$ids) {
+                $ids = collect($p->toArray()['props']['suratKeluars']['data'])->pluck('id')->all();
+            });
+
+        return in_array($surat->id, $ids, true);
+    }
+
     private function catatanLangkah(SuratKeluar $surat): ?string
     {
         return DB::table('approval_surat_keluars')->where('surat_keluar_id', $surat->id)->value('catatan');
@@ -76,7 +87,11 @@ class EskalasiApprovalSuratTest extends PersuratanTestCase
         $surat = $this->suratManager($staffBro);
 
         $alasan = 'Dieskalasi ke Hanif Purnomo (MD): departemen tidak memiliki Manager';
-        $this->assertSame(['can_approve' => false, 'eskalasi_aktif' => $alasan], $this->barisIndex($surat, $elvira));
+        // Sejak P2: atasan langsung pembuat yang bukan penyetuju tidak melihat surat; alasan eskalasi
+        // tampil di Tracking milik pejabat tujuan eskalasi (dan pembuat).
+        $this->assertFalse($this->terlihat($surat, $elvira));
+        $this->assertSame(['can_approve' => true, 'eskalasi_aktif' => $alasan], $this->barisIndex($surat, $this->md));
+        $this->assertSame(['can_approve' => false, 'eskalasi_aktif' => $alasan], $this->barisIndex($surat, $staffBro));
         $this->approve($surat, $elvira)->assertForbidden();
         // CEO bukan atasan terdekat yang memenuhi jenjang
         $this->approve($surat, $this->ceo())->assertForbidden();

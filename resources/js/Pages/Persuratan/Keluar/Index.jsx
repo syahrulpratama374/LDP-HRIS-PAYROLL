@@ -236,8 +236,8 @@ export default function Index({ auth, suratKeluars }) {
                                             colSpan="5"
                                             className="px-6 py-8 text-center text-gray-400 italic"
                                         >
-                                            Belum ada data draf atau surat
-                                            keluar yang dibuat.
+                                            Belum ada surat yang terkait
+                                            dengan Anda.
                                         </td>
                                     </tr>
                                 )}

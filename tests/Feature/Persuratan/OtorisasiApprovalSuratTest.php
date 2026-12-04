@@ -34,6 +34,18 @@ class OtorisasiApprovalSuratTest extends PersuratanTestCase
         return $nilai;
     }
 
+    /** Sejak P2 (cakupan akses), bukan penyetuju sah tidak melihat surat di daftar sama sekali. */
+    private function terlihat(User $user, SuratKeluar $surat): bool
+    {
+        $ids = [];
+        $this->actingAs($user)->get(route('keluar.index'))
+            ->assertInertia(function ($p) use (&$ids) {
+                $ids = collect($p->toArray()['props']['suratKeluars']['data'])->pluck('id')->all();
+            });
+
+        return in_array($surat->id, $ids, true);
+    }
+
     public function test_ceo_beda_departemen_boleh_menyetujui(): void
     {
         $surat = $this->buatDraf($this->buatUser(6, $this->deptHc), 'SKET');
@@ -48,7 +60,7 @@ class OtorisasiApprovalSuratTest extends PersuratanTestCase
         $surat = $this->buatDraf($this->buatUser(6, $this->deptHc), 'SKET', 'LDP-HC', $this->jabatanManager);
         $managerSales = $this->buatUser(5, $this->deptSls, $this->jabatanManager);
 
-        $this->assertFalse($this->canApprove($managerSales));
+        $this->assertFalse($this->terlihat($managerSales, $surat));
         $this->approve($surat, $managerSales)->assertForbidden();
         $this->assertSame('Draft', $surat->fresh()->status);
     }
@@ -117,7 +129,7 @@ class OtorisasiApprovalSuratTest extends PersuratanTestCase
         $this->delegasi($managerHc, $plt, now()->subDays(10)->toDateString(), now()->subDay()->toDateString());
         $this->delegasi($managerHc, $plt, now()->subDay()->toDateString(), now()->addDay()->toDateString(), 'Dicabut');
 
-        $this->assertFalse($this->canApprove($plt));
+        $this->assertFalse($this->terlihat($plt, $surat));
         $this->approve($surat, $plt)->assertForbidden();
         $this->assertSame('Draft', $surat->fresh()->status);
     }

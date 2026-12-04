@@ -13,11 +13,14 @@ use App\Models\RiwayatSuratApproval;
 use App\Models\SuratKeluar;
 use App\Models\UnitPenerbitSurat;
 use App\Models\User;
+use App\Services\AksesSuratKeluar;
 use App\Services\OtorisasiApprovalSurat;
 use App\Services\PenomoranSuratService;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -26,20 +29,22 @@ use Inertia\Inertia;
 
 class SuratKeluarController extends Controller
 {
-    public function index()
+    public function index(AksesSuratKeluar $akses)
     {
-        $suratKeluars = SuratKeluar::with([
-            'template',
-            'karyawan',
-            'pembuat',
-            'lampirans',
-            'approvals.jabatan',
-            'approvals.userAktual',
-        ])
+        $userLogin = auth()->user()->load('karyawan');
+
+        // Cakupan: Admin/Direktur/HC semua surat; lainnya hanya surat yang terkait (AksesSuratKeluar)
+        $suratKeluars = $akses->batasiQuery(SuratKeluar::query(), $userLogin)
+            ->with([
+                'template:id,nama_template,kode_surat',
+                'karyawan:id,nama_lengkap,nik_internal',
+                'pembuat:id,name',
+                'lampirans',
+                'approvals.jabatan:id,kode_jabatan,nama_jabatan', // kode_jabatan dipakai perhitungan eskalasi
+                'approvals.userAktual:id,name',
+            ])
             ->latest()
             ->paginate(10);
-
-        $userLogin = auth()->user()->load('karyawan');
 
         // --- TAMBAHAN BARU: Tempelkan status hak akses ke masing-masing surat ---
         $otorisasi = app(OtorisasiApprovalSurat::class);
@@ -67,13 +72,9 @@ class SuratKeluarController extends Controller
             ->tanpaRuteRole()
             ->get();
 
-        $karyawans = Karyawan::with('jabatan')
-            ->where('status_aktif', true)
-            ->get();
-
         return Inertia::render('Persuratan/Keluar/Create', [
             'templates' => $templates,
-            'karyawans' => $karyawans,
+            'karyawans' => $this->daftarKaryawanTujuan(),
             'unitPenerbits' => $this->daftarUnitPenerbit(),
             // Kosong bila departemen pembuat belum punya unit (atau Admin tanpa karyawan): wajib dipilih manual
             'defaultUnitPenerbitId' => UnitPenerbitSurat::defaultUntukUser(auth()->user())?->id,
@@ -151,16 +152,13 @@ class SuratKeluarController extends Controller
 
     public function edit($id)
     {
-        $surat = SuratKeluar::with(['template', 'lampirans', 'pembuat.karyawan'])->findOrFail($id);
+        $surat = SuratKeluar::with(['pembuat.karyawan'])->findOrFail($id);
         $this->tolakBilaSudahTerbit($surat);
-
-        $templates = MasterTemplateSurat::where('is_active', true)->get();
-        $karyawans = Karyawan::where('status_aktif', true)->get();
+        $this->pastikanPembuatDraf($surat);
 
         return Inertia::render('Persuratan/Keluar/Edit', [
-            'surat' => $surat,
-            'templates' => $templates,
-            'karyawans' => $karyawans,
+            'surat' => $surat->only(['id', 'karyawan_id', 'unit_penerbit_id', 'isi_surat_final', 'catatan_revisi']),
+            'karyawans' => $this->daftarKaryawanTujuan(),
             'unitPenerbits' => $this->daftarUnitPenerbit(),
             // Draf lama tanpa penerbit: usulkan unit departemen pembuat (bila ada)
             'defaultUnitPenerbitId' => $surat->unit_penerbit_id
@@ -172,6 +170,7 @@ class SuratKeluarController extends Controller
     {
         $surat = SuratKeluar::findOrFail($id);
         $this->tolakBilaSudahTerbit($surat);
+        $this->pastikanPembuatDraf($surat);
 
         $request->validate([
             'unit_penerbit_id' => $this->aturanUnitPenerbit(),
@@ -208,6 +207,7 @@ class SuratKeluarController extends Controller
     {
         $surat = SuratKeluar::findOrFail($id);
         $this->tolakBilaSudahTerbit($surat, 'Surat yang sudah terbit tidak dapat dihapus.');
+        $this->pastikanPembuatDraf($surat);
 
         $surat->delete();
 
@@ -371,6 +371,27 @@ class SuratKeluarController extends Controller
         abort_if($surat->status === 'Terbit' || ! empty($surat->nomor_surat), 403, $pesan);
     }
 
+    /** Edit, ubah, dan hapus draf hanya oleh pembuatnya selama berstatus Draft (Gate ubah-surat-keluar). */
+    private function pastikanPembuatDraf(SuratKeluar $surat): void
+    {
+        abort_unless(Gate::allows('ubah-surat-keluar', $surat), 403, 'Hanya pembuat yang dapat mengubah atau menghapus draf surat ini.');
+    }
+
+    /**
+     * Karyawan aktif untuk pilihan tujuan surat: hanya kolom yang dipakai form dan isian otomatis.
+     *
+     * @return Collection<int, Karyawan>
+     */
+    private function daftarKaryawanTujuan(): Collection
+    {
+        return Karyawan::query()
+            ->select(['id', 'nama_lengkap', 'nik_internal', 'jabatan_id', 'departemen_id'])
+            ->with(['jabatan:id,nama_jabatan', 'departemen:id,nama_departemen'])
+            ->where('status_aktif', true)
+            ->orderBy('nama_lengkap')
+            ->get();
+    }
+
     private function daftarUnitPenerbit()
     {
         return UnitPenerbitSurat::aktif()->orderBy('kode')->get(['id', 'kode', 'nama', 'departemen_id']);
@@ -448,6 +469,7 @@ class SuratKeluarController extends Controller
     {
         $surat = SuratKeluar::with(['template', 'karyawan.jabatan', 'approvals.jabatan', 'approvals.userAktual.karyawan.jabatan'])
             ->findOrFail($id);
+        abort_unless(Gate::allows('lihat-surat-keluar', $surat), 403, 'Anda tidak berhak membuka surat ini.');
 
         $layout = PengaturanSuratLayout::where('is_active', true)->first();
 
