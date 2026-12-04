@@ -19,6 +19,8 @@ export default function SignModal({ isOpen, onClose, suratId, approveUrl = null 
     });
 
     const [processing, setProcessing] = useState(false);
+    // Pesan validasi dari server (mis. berkas bukan gambar, terlalu besar)
+    const [galatServer, setGalatServer] = useState(null);
 
     // Inisialisasi Kertas Canvas Native saat Modal Dibuka
     useEffect(() => {
@@ -80,6 +82,7 @@ export default function SignModal({ isOpen, onClose, suratId, approveUrl = null 
         setJenisTtd(type);
         setData("jenis_ttd", type);
         clearErrors();
+        setGalatServer(null);
     };
 
     // Reset dan tutup modal
@@ -87,6 +90,7 @@ export default function SignModal({ isOpen, onClose, suratId, approveUrl = null 
         reset();
         clearSignature();
         setProcessing(false);
+        setGalatServer(null);
         onClose();
     };
 
@@ -133,7 +137,7 @@ export default function SignModal({ isOpen, onClose, suratId, approveUrl = null 
             },
             onError: (errors) => {
                 setProcessing(false);
-                console.error("Approval error:", errors);
+                setGalatServer(Object.values(errors).join(" "));
             },
             onFinish: () => {
                 setProcessing(false);
@@ -226,15 +230,29 @@ export default function SignModal({ isOpen, onClose, suratId, approveUrl = null 
                                 Unggah file scan tanda tangan Anda (Latar
                                 belakang transparan disarankan).
                             </p>
+                            <p className="text-[11px] text-gray-500 text-center">
+                                PNG atau JPG, maksimal 1 MB dan 2000 × 2000
+                                piksel.
+                            </p>
                             <input
                                 type="file"
                                 accept="image/png, image/jpeg, image/jpg"
-                                onChange={(e) =>
-                                    setData("ttd_file", e.target.files[0])
-                                }
+                                onChange={(e) => {
+                                    setData("ttd_file", e.target.files[0]);
+                                    setGalatServer(null);
+                                }}
                                 className="block w-full text-xs text-gray-900 border border-gray-300 rounded-lg cursor-pointer bg-white focus:outline-none file:mr-4 file:py-2 file:px-4 file:rounded-l-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100"
                             />
                         </div>
+                    )}
+
+                    {galatServer && (
+                        <p
+                            className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
+                            data-galat-ttd
+                        >
+                            {galatServer}
+                        </p>
                     )}
 
                     {/* TAB 3: QUICK QR APPROVAL */}

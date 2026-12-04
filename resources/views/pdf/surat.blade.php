@@ -34,7 +34,7 @@
             return [
                 'label' => str_replace('okeh', 'oleh', $appr->label_ttd),
                 'disetujui' => $appr->status === 'Disetujui',
-                'gambar' => $pakaiGambar ? \App\Services\PdfGambarService::dataUri($appr->ttd_image_path) : null,
+                'gambar' => $pakaiGambar ? $appr->gambarTtdDataUri() : null,
                 'nama' => $penyetuju ? ($penyetuju->karyawan->nama_lengkap ?? $penyetuju->name) : null,
                 'jabatan' => $penyetuju ? ($penyetuju->karyawan->jabatan->nama_jabatan ?? '') : ($appr->jabatan->nama_jabatan ?? ''),
             ];

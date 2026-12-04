@@ -433,7 +433,7 @@ export default function Index({ auth, suratKeluars }) {
                                                 (file) => (
                                                     <a
                                                         key={file.id}
-                                                        href={`/storage/${file.file_path}`}
+                                                        href={route("keluar.lampiran", [selectedSurat.id, file.id])}
                                                         target="_blank"
                                                         rel="noreferrer"
                                                         className="inline-flex items-center gap-1.5 text-xs bg-white border border-blue-200 text-blue-700 px-3 py-1.5 rounded-md hover:bg-blue-100 font-medium transition shadow-sm"

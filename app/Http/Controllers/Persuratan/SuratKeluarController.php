@@ -14,6 +14,7 @@ use App\Models\SuratKeluar;
 use App\Models\UnitPenerbitSurat;
 use App\Models\User;
 use App\Services\AksesSuratKeluar;
+use App\Services\KarantinaBerkasPersuratan;
 use App\Services\OtorisasiApprovalSurat;
 use App\Services\PenomoranSuratService;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -25,6 +26,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class SuratKeluarController extends Controller
@@ -138,10 +140,11 @@ class SuratKeluarController extends Controller
             ]);
         }
 
-        // Upload Lampiran Berkas
+        // Lampiran: disk privat, nama acak; ekstensi dari isi berkas (bukan dari nama berkas klien)
         if ($request->hasFile('lampirans')) {
             foreach ($request->file('lampirans') as $file) {
-                $path = $file->store('persuratan/lampiran', 'public');
+                $path = LampiranSuratKeluar::pathBaru($file->guessExtension() ?: 'bin');
+                $file->storeAs(dirname($path), basename($path), LampiranSuratKeluar::DISK);
                 LampiranSuratKeluar::create([
                     'surat_keluar_id' => $surat->id,
                     'nama_file_asli' => $file->getClientOriginalName(),
@@ -200,7 +203,8 @@ class SuratKeluarController extends Controller
             };
 
             if ($aksiRiwayat) {
-                $this->resetLangkahPersetujuan($surat);
+                $ttdLama = $this->resetLangkahPersetujuan($surat);
+                DB::afterCommit(fn () => app(KarantinaBerkasPersuratan::class)->karantina($ttdLama, 'ttd'));
                 RiwayatSuratApproval::create([
                     'surat_keluar_id' => $surat->id,
                     'user_id' => auth()->id(),
@@ -229,9 +233,16 @@ class SuratKeluarController extends Controller
         return redirect()->route('keluar.index')->with('success', $pesan);
     }
 
-    /** Kembalikan semua langkah ke Menunggu (penyetuju, waktu, catatan, dan TTD langkah dikosongkan). */
-    private function resetLangkahPersetujuan(SuratKeluar $surat): void
+    /**
+     * Kembalikan semua langkah ke Menunggu (penyetuju, waktu, catatan, dan TTD langkah dikosongkan).
+     *
+     * @return array<int, string> path gambar TTD lama (untuk dikarantina setelah commit)
+     */
+    private function resetLangkahPersetujuan(SuratKeluar $surat): array
     {
+        $ttdLama = ApprovalSuratKeluar::where('surat_keluar_id', $surat->id)
+            ->whereNotNull('ttd_image_path')->pluck('ttd_image_path')->all();
+
         ApprovalSuratKeluar::where('surat_keluar_id', $surat->id)->update([
             'status' => 'Menunggu',
             'user_id_aktual' => null,
@@ -240,6 +251,8 @@ class SuratKeluarController extends Controller
             'jenis_ttd' => null,
             'ttd_image_path' => null,
         ]);
+
+        return $ttdLama;
     }
 
     /** Penyetuju sah langkah aktif menolak: surat kembali ke pembuat sebagai Draft (Perlu Revisi). */
@@ -353,9 +366,51 @@ class SuratKeluarController extends Controller
         $this->tolakBilaSudahTerbit($surat, 'Surat yang sudah terbit tidak dapat dihapus.');
         $this->pastikanPembuatDraf($surat);
 
+        // Berkas TTD & lampiran draf dikarantina (bukan dihapus) setelah baris surat terhapus
+        $ttd = ApprovalSuratKeluar::where('surat_keluar_id', $surat->id)->whereNotNull('ttd_image_path')->pluck('ttd_image_path')->all();
+        $lampiran = LampiranSuratKeluar::where('surat_keluar_id', $surat->id)->pluck('file_path')->all();
         $surat->delete();
+        $karantina = app(KarantinaBerkasPersuratan::class);
+        $karantina->karantina($ttd, 'ttd');
+        $karantina->karantina($lampiran, 'lampiran');
 
         return redirect()->route('keluar.index')->with('success', 'Draf surat berhasil dihapus.');
+    }
+
+    /** Gambar TTD satu langkah persetujuan, dari disk privat; hanya untuk yang boleh melihat suratnya. */
+    public function gambarTtd($id, $approval)
+    {
+        $surat = $this->suratYangBolehDilihat($id);
+        $langkah = ApprovalSuratKeluar::where('surat_keluar_id', $surat->id)->findOrFail($approval);
+        $disk = Storage::disk(ApprovalSuratKeluar::DISK_TTD);
+        abort_unless($langkah->ttd_image_path && $disk->exists($langkah->ttd_image_path), 404, 'Gambar tanda tangan tidak ditemukan.');
+
+        return $disk->response($langkah->ttd_image_path, null, self::HEADER_BERKAS_PRIVAT);
+    }
+
+    /** Unduh lampiran surat dari disk privat dengan nama asli; hanya untuk yang boleh melihat suratnya. */
+    public function unduhLampiran($id, $lampiran)
+    {
+        $surat = $this->suratYangBolehDilihat($id);
+        $berkas = LampiranSuratKeluar::where('surat_keluar_id', $surat->id)->findOrFail($lampiran);
+        $disk = Storage::disk(LampiranSuratKeluar::DISK);
+        abort_unless($disk->exists($berkas->file_path), 404, 'Berkas lampiran tidak ditemukan.');
+
+        return $disk->download($berkas->file_path, $berkas->nama_file_asli, self::HEADER_BERKAS_PRIVAT);
+    }
+
+    /** Header respons berkas privat: tidak di-cache dan tidak ditebak ulang jenisnya oleh browser. */
+    private const HEADER_BERKAS_PRIVAT = [
+        'Cache-Control' => 'no-store, private',
+        'X-Content-Type-Options' => 'nosniff',
+    ];
+
+    private function suratYangBolehDilihat($id): SuratKeluar
+    {
+        $surat = SuratKeluar::findOrFail($id);
+        abort_unless(Gate::allows('lihat-surat-keluar', $surat), 403, 'Anda tidak berhak membuka surat ini.');
+
+        return $surat;
     }
 
     public function approve(Request $request, $id)
@@ -387,30 +442,22 @@ class SuratKeluarController extends Controller
             ? trim($keteranganApproval.($request->filled('catatan') ? ' · Catatan: '.$request->input('catatan') : ''))
             : ($request->input('catatan') ?? $keteranganApproval);
 
-        // --- (BAGIAN OLAH GAMBAR TTD DAN DATABASE TRANSACTION SAMA PERSIS SEPERTI SEBELUMNYA) ---
-
-        $jenisTtd = $request->input('jenis_ttd') ?? 'qr_code';
-        $ttdBase64 = $request->input('ttd_base64');
-        $ttdImagePath = null;
-
-        if ($jenisTtd === 'canvas' && ! empty($ttdBase64)) {
-            $imageParts = explode(';base64,', $ttdBase64);
-            $imageBase64String = isset($imageParts[1]) ? $imageParts[1] : $ttdBase64;
-            $imageBase64 = base64_decode($imageBase64String);
-            if ($imageBase64) {
-                $fileName = 'ttd_approval_'.$approvalAktif->id.'_'.time().'.png';
-                $ttdImagePath = 'persuratan/ttd/'.$fileName;
-                Storage::disk('public')->put($ttdImagePath, $imageBase64);
+        // 3. TANDA TANGAN: divalidasi dari isi berkas, disimpan di disk privat dengan nama acak
+        $jenisTtd = $request->input('jenis_ttd') ?: 'qr_code';
+        $gambarTtd = $this->bacaGambarTtd($request, $jenisTtd);
+        $ttdImagePath = $gambarTtd ? ApprovalSuratKeluar::pathTtdBaru($gambarTtd['ekstensi']) : null;
+        $hapusTtdBaru = function () use ($ttdImagePath) {
+            if ($ttdImagePath) {
+                Storage::disk(ApprovalSuratKeluar::DISK_TTD)->delete($ttdImagePath);
             }
-        }
-        if ($jenisTtd === 'upload_gambar' && $request->hasFile('ttd_file')) {
-            $file = $request->file('ttd_file');
-            $fileName = 'ttd_approval_upload_'.$approvalAktif->id.'_'.time().'.'.$file->getClientOriginalExtension();
-            // Simpan langsung menggunakan path yang sama persis dengan canvas agar tidak error
-            $ttdImagePath = $file->storeAs('persuratan/ttd', $fileName, 'public');
-        }
+        };
 
         try {
+            // Di dalam try: gagal menulis berkas (mis. izin folder) menjadi pesan, bukan error 500
+            if ($gambarTtd) {
+                Storage::disk(ApprovalSuratKeluar::DISK_TTD)->put($ttdImagePath, $gambarTtd['isi']);
+            }
+
             // Retry 3x bila MySQL mendeteksi deadlock/lock timeout saat dua persetujuan bersamaan
             $nomorResmi = DB::transaction(function () use ($surat, $approvalAktif, $user, $keteranganApproval, $catatanApproval, $teksEskalasi, $jenisTtd, $ttdImagePath) {
                 // Kunci surat & antrean aktif lalu cek ulang: cegah klik ganda / dua approver bersamaan
@@ -479,16 +526,95 @@ class SuratKeluarController extends Controller
                 return $nomor;
             }, 3);
         } catch (\DomainException $e) {
+            $hapusTtdBaru();
+
             return redirect()->back()->with('error', $e->getMessage());
         } catch (\Throwable $e) {
+            $hapusTtdBaru();
             report($e);
 
-            return redirect()->back()->with('error', 'Terjadi kesalahan sistem saat menerbitkan surat: '.$e->getMessage());
+            // Detail teknis hanya di log, tidak ditampilkan ke pengguna
+            return redirect()->back()->with('error', 'Terjadi kesalahan sistem saat menyimpan persetujuan. Silakan coba lagi atau hubungi Admin.');
         }
 
         return $nomorResmi
             ? redirect()->back()->with('success', 'Surat selesai disetujui! Nomor Resmi: '.$nomorResmi)
             : redirect()->back()->with('success', 'Persetujuan disimpan. Diteruskan ke tahap berikutnya.');
+    }
+
+    /** Batas gambar tanda tangan: 1 MB dan 2000 × 2000 piksel. */
+    private const TTD_MAKS_KB = 1024;
+
+    private const TTD_MAKS_PIKSEL = 2000;
+
+    /**
+     * Validasi dan baca gambar tanda tangan (kanvas atau unggahan). Jenis dan ukuran diperiksa dari isi
+     * berkas (MIME terdeteksi + dimensi terbaca), bukan dari ekstensi nama berkas. QR tidak punya gambar.
+     *
+     * @return array{isi: string, ekstensi: string}|null
+     */
+    private function bacaGambarTtd(Request $request, string $jenisTtd): ?array
+    {
+        $bukanGambar = 'Tanda tangan harus berupa gambar PNG atau JPG.';
+        $request->validate([
+            'jenis_ttd' => ['nullable', Rule::in(['canvas', 'qr_code', 'upload_gambar'])],
+            'ttd_file' => ['exclude_unless:jenis_ttd,upload_gambar', 'bail', 'required', 'file',
+                'mimes:png,jpg,jpeg', 'mimetypes:image/png,image/jpeg',
+                // Isi berkas harus benar-benar gambar PNG/JPEG yang bisa dibaca (bukan hanya nama/ekstensi)
+                function (string $atribut, $berkas, \Closure $gagal) use ($bukanGambar) {
+                    $jenis = @getimagesize($berkas->getRealPath())[2] ?? null;
+                    if (! in_array($jenis, [IMAGETYPE_PNG, IMAGETYPE_JPEG], true)) {
+                        $gagal($bukanGambar);
+                    }
+                },
+                'max:'.self::TTD_MAKS_KB,
+                'dimensions:max_width='.self::TTD_MAKS_PIKSEL.',max_height='.self::TTD_MAKS_PIKSEL],
+        ], [
+            'jenis_ttd.in' => 'Jenis tanda tangan tidak dikenal.',
+            'ttd_file.required' => 'Pilih berkas gambar tanda tangan.',
+            'ttd_file.file' => $bukanGambar,
+            'ttd_file.mimes' => $bukanGambar,
+            'ttd_file.mimetypes' => $bukanGambar,
+            'ttd_file.max' => 'Ukuran gambar tanda tangan maksimal 1 MB.',
+            'ttd_file.dimensions' => 'Ukuran gambar tanda tangan maksimal 2000 × 2000 piksel.',
+        ]);
+
+        $isi = match ($jenisTtd) {
+            'upload_gambar' => (string) $request->file('ttd_file')->get(),
+            'canvas' => $this->dekodeKanvas((string) $request->input('ttd_base64')),
+            default => null,
+        };
+        if ($isi === null) {
+            return null;
+        }
+
+        $info = @getimagesizefromstring($isi);
+        $ekstensi = match ($info[2] ?? null) {
+            IMAGETYPE_PNG => 'png',
+            IMAGETYPE_JPEG => $jenisTtd === 'upload_gambar' ? 'jpg' : null,
+            default => null,
+        };
+        $kebesaran = strlen($isi) > self::TTD_MAKS_KB * 1024
+            || ($info[0] ?? 0) > self::TTD_MAKS_PIKSEL || ($info[1] ?? 0) > self::TTD_MAKS_PIKSEL;
+        if (! $ekstensi || $kebesaran) {
+            $kolom = $jenisTtd === 'canvas' ? 'ttd_base64' : 'ttd_file';
+            throw ValidationException::withMessages([
+                $kolom => $jenisTtd === 'canvas' ? 'Gambar tanda tangan dari kanvas tidak terbaca.' : $bukanGambar,
+            ]);
+        }
+
+        return ['isi' => $isi, 'ekstensi' => $ekstensi];
+    }
+
+    /** Isi biner PNG dari data URL kanvas; string kosong bila tidak terbaca (ditolak pemanggil). */
+    private function dekodeKanvas(string $dataUrl): string
+    {
+        if (! str_starts_with($dataUrl, 'data:image/png;base64,')) {
+            return '';
+        }
+        $biner = base64_decode(substr($dataUrl, strlen('data:image/png;base64,')), true);
+
+        return $biner === false ? '' : $biner;
     }
 
     /**

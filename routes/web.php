@@ -158,6 +158,9 @@ Route::middleware(['auth', 'verified', 'dynamic.role'])->group(function () {
         Route::post('/keluar/{id}/batal', [SuratKeluarController::class, 'batalkan'])->name('keluar.batalkan');
         Route::post('/keluar/{id}/cabut', [SuratKeluarController::class, 'cabut'])->name('keluar.cabut');
         Route::get('/keluar/{id}/pdf', [SuratKeluarController::class, 'unduhPdf'])->name('keluar.pdf');
+        // Berkas privat surat (TTD, lampiran): lolos menu lewat prefix 'keluar.', izin dicek Gate lihat-surat-keluar
+        Route::get('/keluar/{id}/ttd/{approval}', [SuratKeluarController::class, 'gambarTtd'])->whereNumber(['id', 'approval'])->name('keluar.ttd');
+        Route::get('/keluar/{id}/lampiran/{lampiran}', [SuratKeluarController::class, 'unduhLampiran'])->whereNumber(['id', 'lampiran'])->name('keluar.lampiran');
 
         Route::get('/layout', [PengaturanLayoutController::class, 'index'])->name('layout.index');
         Route::post('/layout', [PengaturanLayoutController::class, 'store'])->name('layout.store');
