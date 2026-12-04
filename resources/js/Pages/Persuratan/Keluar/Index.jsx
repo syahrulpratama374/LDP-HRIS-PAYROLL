@@ -5,8 +5,57 @@ import PrimaryButton from "@/Components/PrimaryButton";
 import SecondaryButton from "@/Components/SecondaryButton";
 import Modal from "@/Components/Modal";
 import SignModal from "@/Components/SignModal";
+import DialogAlasan from "@/Components/Persuratan/DialogAlasan";
+
+/** Teks dialog per aksi yang meminta alasan (validasi tetap di server). */
+const AKSI_ALASAN = {
+    tolak: (surat) => ({
+        judul: "Tolak Surat",
+        keterangan:
+            "Surat dikembalikan ke pembuat sebagai Perlu Revisi. Setelah diperbaiki, persetujuan diulang dari langkah pertama.",
+        label: "Tolak Surat",
+        url: route("keluar.tolak", surat.id),
+        field: "catatan",
+        wajib: true,
+        placeholder: "Bagian yang perlu diperbaiki pembuat",
+    }),
+    batalkan: (surat) => ({
+        judul: "Batalkan Surat",
+        keterangan:
+            "Surat yang dibatalkan tidak dapat disetujui, diubah, atau diterbitkan lagi.",
+        label: "Batalkan Surat",
+        url: route("keluar.batalkan", surat.id),
+        field: "alasan",
+        wajib: false,
+        placeholder: "Mis. surat tidak jadi dikirim",
+    }),
+    cabut: (surat) => ({
+        judul: `Cabut Surat ${surat.nomor_surat}`,
+        keterangan:
+            "Surat berubah menjadi Dibatalkan. Nomor tetap tercatat dan tidak dipakai ulang; verifikasi QR akan menampilkan DIBATALKAN tanpa alasan.",
+        label: "Cabut Surat",
+        url: route("keluar.cabut", surat.id),
+        field: "alasan",
+        wajib: true,
+        placeholder: "Alasan pencabutan (dicatat untuk internal)",
+    }),
+};
+
+const formatWaktu = (nilai) =>
+    nilai
+        ? new Date(nilai).toLocaleString("id-ID", {
+              day: "numeric",
+              month: "short",
+              year: "numeric",
+              hour: "2-digit",
+              minute: "2-digit",
+          })
+        : "-";
+
 export default function Index({ auth, suratKeluars }) {
-    const { user } = usePage().props.auth;
+    const { flash } = usePage().props;
+    const [aksiAlasan, setAksiAlasan] = useState(null);
+    const bukaDialog = (jenis, surat) => setAksiAlasan(AKSI_ALASAN[jenis](surat));
     const [selectedSurat, setSelectedSurat] = useState(null);
     const [showDetailModal, setShowDetailModal] = useState(false);
     const [showApprovalModal, setShowApprovalModal] = useState(false);
@@ -67,6 +116,17 @@ export default function Index({ auth, suratKeluars }) {
 
             <div className="py-8">
                 <div className="max-w-7xl mx-auto sm:px-6 lg:px-8">
+                    {flash?.success && (
+                        <div className="mb-4 p-3 bg-green-50 border border-green-300 text-green-800 rounded text-sm">
+                            {flash.success}
+                        </div>
+                    )}
+                    {flash?.error && (
+                        <div className="mb-4 p-3 bg-red-50 border border-red-300 text-red-700 rounded text-sm">
+                            {flash.error}
+                        </div>
+                    )}
+
                     {/* BARIS HEADER TAMPILAN */}
                     <div className="flex justify-between items-center mb-6">
                         <div>
@@ -166,11 +226,24 @@ export default function Index({ auth, suratKeluars }) {
                                                     </span>
                                                 </td>
                                                 <td className="px-6 py-4">
-                                                    <div className="flex items-center gap-2">
-                                                        {renderStatusBadge(
-                                                            surat.status,
+                                                    <div className="flex flex-wrap items-center gap-2">
+                                                        {surat.status ===
+                                                            "Draft" &&
+                                                        surat.status_approval ===
+                                                            "Ditolak" ? (
+                                                            <span className="px-2.5 py-1 text-xs font-bold rounded-full bg-orange-100 text-orange-800 border border-orange-200">
+                                                                Perlu Revisi
+                                                            </span>
+                                                        ) : (
+                                                            renderStatusBadge(
+                                                                surat.status,
+                                                            )
                                                         )}
-                                                        {activeStep && (
+                                                        {surat.status_approval !==
+                                                            "Ditolak" &&
+                                                            surat.status ===
+                                                                "Draft" &&
+                                                            activeStep && (
                                                             <span className="text-[11px] text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
                                                                 Posisi:{" "}
                                                                 {
@@ -179,9 +252,19 @@ export default function Index({ auth, suratKeluars }) {
                                                             </span>
                                                         )}
                                                     </div>
+                                                    {surat.status_approval ===
+                                                        "Ditolak" &&
+                                                        surat.catatan_revisi && (
+                                                            <p className="mt-1.5 max-w-xs text-[11px] text-orange-800 bg-orange-50 border border-orange-200 rounded px-2 py-1">
+                                                                Alasan ditolak:{" "}
+                                                                {
+                                                                    surat.catatan_revisi
+                                                                }
+                                                            </p>
+                                                        )}
                                                 </td>
                                                 <td className="px-6 py-4 text-center">
-                                                    <div className="flex items-center justify-center gap-2">
+                                                    <div className="flex flex-wrap items-center justify-center gap-2">
                                                         <button
                                                             onClick={() =>
                                                                 handleOpenDetail(
@@ -209,6 +292,63 @@ export default function Index({ auth, suratKeluars }) {
                                                                     ✍️ Setujui
                                                                 </button>
                                                             )}
+                                                        {surat.can_approve && (
+                                                            <button
+                                                                onClick={() =>
+                                                                    bukaDialog(
+                                                                        "tolak",
+                                                                        surat,
+                                                                    )
+                                                                }
+                                                                className="text-xs bg-white hover:bg-red-50 text-red-700 px-3 py-1.5 rounded font-bold transition border border-red-300"
+                                                            >
+                                                                Tolak
+                                                            </button>
+                                                        )}
+
+                                                        {/* AKSI PEMBUAT (hak dari server) */}
+                                                        {surat.boleh_ubah && (
+                                                            <Link
+                                                                href={route(
+                                                                    "keluar.edit",
+                                                                    surat.id,
+                                                                )}
+                                                                className="text-xs bg-white hover:bg-indigo-50 text-indigo-700 px-3 py-1.5 rounded font-bold transition border border-indigo-300"
+                                                            >
+                                                                {surat.status_approval ===
+                                                                "Ditolak"
+                                                                    ? "Perbaiki & Ajukan Ulang"
+                                                                    : "Ubah"}
+                                                            </Link>
+                                                        )}
+                                                        {surat.boleh_batalkan && (
+                                                            <button
+                                                                onClick={() =>
+                                                                    bukaDialog(
+                                                                        "batalkan",
+                                                                        surat,
+                                                                    )
+                                                                }
+                                                                className="text-xs bg-white hover:bg-gray-100 text-gray-700 px-3 py-1.5 rounded font-bold transition border"
+                                                            >
+                                                                Batalkan
+                                                            </button>
+                                                        )}
+
+                                                        {/* HC/Admin: cabut surat terbit */}
+                                                        {surat.boleh_cabut && (
+                                                            <button
+                                                                onClick={() =>
+                                                                    bukaDialog(
+                                                                        "cabut",
+                                                                        surat,
+                                                                    )
+                                                                }
+                                                                className="text-xs bg-white hover:bg-red-50 text-red-700 px-3 py-1.5 rounded font-bold transition border border-red-300"
+                                                            >
+                                                                Cabut
+                                                            </button>
+                                                        )}
 
                                                         {/* TOMBOL CETAK PDF */}
                                                         {surat.status ===
@@ -430,6 +570,53 @@ export default function Index({ auth, suratKeluars }) {
                                     )}
                                 </div>
 
+                                {/* RIWAYAT AKSI (tidak pernah dihapus saat surat ditolak / diajukan ulang) */}
+                                <h4 className="font-bold text-sm text-gray-800 mt-6 mb-3">
+                                    Riwayat Aksi Surat:
+                                </h4>
+                                {selectedSurat.riwayats?.length > 0 ? (
+                                    <ol className="space-y-2" data-riwayat-surat>
+                                        {selectedSurat.riwayats.map((r) => (
+                                            <li
+                                                key={r.id}
+                                                className={`rounded-lg border px-3 py-2 text-xs ${
+                                                    ["Ditolak", "Dibatalkan", "Dicabut"].includes(r.aksi)
+                                                        ? "border-red-200 bg-red-50"
+                                                        : ["Diajukan Ulang", "Persetujuan Direset"].includes(r.aksi)
+                                                          ? "border-amber-200 bg-amber-50"
+                                                          : "border-gray-200 bg-white"
+                                                }`}
+                                            >
+                                                <div className="flex flex-wrap justify-between gap-2">
+                                                    <span className="font-bold text-gray-800">
+                                                        {r.aksi}
+                                                        <span className="font-normal text-gray-500">
+                                                            {" "}
+                                                            oleh{" "}
+                                                            {r.user?.name ||
+                                                                "-"}
+                                                        </span>
+                                                    </span>
+                                                    <span className="text-[10px] text-gray-400">
+                                                        {formatWaktu(
+                                                            r.created_at,
+                                                        )}
+                                                    </span>
+                                                </div>
+                                                {r.catatan && (
+                                                    <p className="mt-1 text-gray-600">
+                                                        {r.catatan}
+                                                    </p>
+                                                )}
+                                            </li>
+                                        ))}
+                                    </ol>
+                                ) : (
+                                    <p className="text-xs text-gray-400 italic">
+                                        Belum ada aksi pada surat ini.
+                                    </p>
+                                )}
+
                                 <div className="mt-6 flex justify-end">
                                     <SecondaryButton
                                         onClick={() =>
@@ -442,6 +629,11 @@ export default function Index({ auth, suratKeluars }) {
                             </div>
                         )}
                     </Modal>
+
+                    <DialogAlasan
+                        aksi={aksiAlasan}
+                        onClose={() => setAksiAlasan(null)}
+                    />
 
                     {/* MODAL 2: POP-UP PERSETUJUAN TTD CANVAS & QR CODE */}
                     {selectedSurat && (

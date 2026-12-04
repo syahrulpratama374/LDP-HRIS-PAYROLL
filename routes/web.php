@@ -156,6 +156,7 @@ Route::middleware(['auth', 'verified', 'dynamic.role'])->group(function () {
         Route::post('/keluar/{id}/approve', [SuratKeluarController::class, 'approve'])->name('keluar.approve');
         Route::post('/keluar/{id}/tolak', [SuratKeluarController::class, 'tolak'])->name('keluar.tolak');
         Route::post('/keluar/{id}/batal', [SuratKeluarController::class, 'batalkan'])->name('keluar.batalkan');
+        Route::post('/keluar/{id}/cabut', [SuratKeluarController::class, 'cabut'])->name('keluar.cabut');
         Route::get('/keluar/{id}/pdf', [SuratKeluarController::class, 'unduhPdf'])->name('keluar.pdf');
 
         Route::get('/layout', [PengaturanLayoutController::class, 'index'])->name('layout.index');

@@ -71,6 +71,12 @@ class SuratKeluar extends Model
         return $this->hasMany(ApprovalSuratKeluar::class, 'surat_keluar_id')->orderBy('urutan_langkah', 'asc');
     }
 
+    /** Riwayat aksi surat (persetujuan, penolakan, pengajuan ulang, pembatalan, pencabutan), urut waktu. */
+    public function riwayats()
+    {
+        return $this->hasMany(RiwayatSuratApproval::class, 'surat_keluar_id')->orderBy('id');
+    }
+
     // Tambahkan relasi ini di SuratKeluar.php
     public function pembuat()
     {

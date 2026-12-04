@@ -42,14 +42,19 @@ class SuratKeluarController extends Controller
                 'lampirans',
                 'approvals.jabatan:id,kode_jabatan,nama_jabatan', // kode_jabatan dipakai perhitungan eskalasi
                 'approvals.userAktual:id,name',
+                'riwayats.user:id,name',
             ])
             ->latest()
             ->paginate(10);
 
-        // --- TAMBAHAN BARU: Tempelkan status hak akses ke masing-masing surat ---
+        // Hak aksi per surat dihitung server (tombol di halaman hanya mengikuti flag ini)
         $otorisasi = app(OtorisasiApprovalSurat::class);
-        $suratKeluars->getCollection()->transform(function ($surat) use ($userLogin, $otorisasi) {
-            $surat->can_approve = $this->checkCanApprove($surat, $userLogin);
+        $suratKeluars->getCollection()->transform(function ($surat) use ($userLogin, $otorisasi, $akses) {
+            $menunggu = $surat->status === 'Draft' && $surat->status_approval !== 'Ditolak';
+            $surat->can_approve = $menunggu && $this->checkCanApprove($surat, $userLogin);
+            $surat->boleh_ubah = $akses->bolehUbah($userLogin, $surat);
+            $surat->boleh_batalkan = $akses->bolehBatalkan($userLogin, $surat);
+            $surat->boleh_cabut = $akses->bolehCabut($userLogin, $surat);
             // Alasan eskalasi langkah yang sedang menunggu (untuk Tracking), null bila tidak dieskalasi
             $langkahAktif = $surat->approvals->where('status', 'Menunggu')->sortBy('urutan_langkah')->first();
             $surat->eskalasi_aktif = $langkahAktif ? ($otorisasi->eskalasi($surat, $langkahAktif)['teks'] ?? null) : null;
@@ -178,29 +183,168 @@ class SuratKeluarController extends Controller
             'isi_surat_final' => 'required|string',
         ]);
 
-        $statusApprovalBaru = ($surat->status_approval === 'Ditolak') ? 'Menunggu_Approval' : $surat->status_approval;
+        $pesan = DB::transaction(function () use ($request, $surat) {
+            $surat = SuratKeluar::lockForUpdate()->findOrFail($surat->id);
+            $ditolak = $surat->status_approval === 'Ditolak';
+            $isiBerubah = $surat->isi_surat_final !== $request->isi_surat_final
+                || (int) $surat->karyawan_id !== (int) $request->karyawan_id
+                || (int) $surat->unit_penerbit_id !== (int) $request->unit_penerbit_id;
+            $sudahAdaPersetujuan = ApprovalSuratKeluar::where('surat_keluar_id', $surat->id)->where('status', 'Disetujui')->exists();
 
-        if ($surat->status_approval === 'Ditolak') {
-            // Reset status semua tahap approval ke 'Menunggu' & bersihkan TTD lama
-            ApprovalSuratKeluar::where('surat_keluar_id', $surat->id)->update([
-                'status' => 'Menunggu',
-                'user_id_aktual' => null,
-                'waktu_approval' => null,
-                'catatan' => null,
-                'jenis_ttd' => null,
-                'ttd_image_path' => null,
+            // Persetujuan diulang dari langkah 1 bila surat ditolak, atau isinya berubah setelah ada yang menyetujui.
+            // Jejak persetujuan/penolakan lama tetap tersimpan di riwayat_surat_approvals.
+            $aksiRiwayat = match (true) {
+                $ditolak => 'Diajukan Ulang',
+                $isiBerubah && $sudahAdaPersetujuan => 'Persetujuan Direset',
+                default => null,
+            };
+
+            if ($aksiRiwayat) {
+                $this->resetLangkahPersetujuan($surat);
+                RiwayatSuratApproval::create([
+                    'surat_keluar_id' => $surat->id,
+                    'user_id' => auth()->id(),
+                    'aksi' => $aksiRiwayat,
+                    'catatan' => $ditolak
+                        ? 'Surat diperbaiki dan diajukan ulang; persetujuan dimulai dari langkah pertama.'
+                        : 'Isi surat diubah setelah disetujui sebagian; persetujuan diulang dari langkah pertama.',
+                ]);
+            }
+
+            $surat->update([
+                'unit_penerbit_id' => $request->unit_penerbit_id,
+                'karyawan_id' => $request->karyawan_id,
+                'isi_surat_final' => $request->isi_surat_final,
+                'status_approval' => 'Menunggu_Approval',
+                'catatan_revisi' => null,
             ]);
+
+            return match ($aksiRiwayat) {
+                'Diajukan Ulang' => 'Perbaikan surat disimpan dan diajukan ulang mulai dari langkah persetujuan pertama.',
+                'Persetujuan Direset' => 'Isi surat diubah setelah disetujui sebagian; persetujuan diulang dari langkah pertama.',
+                default => 'Perubahan draf surat berhasil disimpan.',
+            };
+        });
+
+        return redirect()->route('keluar.index')->with('success', $pesan);
+    }
+
+    /** Kembalikan semua langkah ke Menunggu (penyetuju, waktu, catatan, dan TTD langkah dikosongkan). */
+    private function resetLangkahPersetujuan(SuratKeluar $surat): void
+    {
+        ApprovalSuratKeluar::where('surat_keluar_id', $surat->id)->update([
+            'status' => 'Menunggu',
+            'user_id_aktual' => null,
+            'waktu_approval' => null,
+            'catatan' => null,
+            'jenis_ttd' => null,
+            'ttd_image_path' => null,
+        ]);
+    }
+
+    /** Penyetuju sah langkah aktif menolak: surat kembali ke pembuat sebagai Draft (Perlu Revisi). */
+    public function tolak(Request $request, $id)
+    {
+        $surat = SuratKeluar::findOrFail($id);
+        $langkah = $this->langkahAktifUntukDiproses($surat);
+        $wewenang = $this->wewenangApproval($surat, $request->user(), $langkah);
+        abort_unless($wewenang['boleh'], 403, $wewenang['pesan']);
+
+        $request->validate(['catatan' => 'required|string|max:1000'], ['catatan.required' => 'Alasan penolakan wajib diisi.']);
+
+        try {
+            DB::transaction(function () use ($request, $surat, $langkah) {
+                $surat = SuratKeluar::lockForUpdate()->findOrFail($surat->id);
+                $antrean = $this->langkahAktifUntukDiproses($surat, true);
+                if ($antrean->id !== $langkah->id) {
+                    throw new \DomainException('Tahap persetujuan ini sudah diproses. Muat ulang halaman.');
+                }
+
+                $antrean->update([
+                    'status' => 'Ditolak',
+                    'user_id_aktual' => $request->user()->id,
+                    'waktu_approval' => now(),
+                    'catatan' => $request->catatan,
+                ]);
+                $surat->update(['status_approval' => 'Ditolak', 'catatan_revisi' => $request->catatan]);
+                RiwayatSuratApproval::create([
+                    'surat_keluar_id' => $surat->id,
+                    'user_id' => $request->user()->id,
+                    'aksi' => 'Ditolak',
+                    'catatan' => $request->catatan,
+                ]);
+            });
+        } catch (\DomainException $e) {
+            return redirect()->back()->with('error', $e->getMessage());
         }
 
-        $surat->update([
-            'unit_penerbit_id' => $request->unit_penerbit_id,
-            'karyawan_id' => $request->karyawan_id,
-            'isi_surat_final' => $request->isi_surat_final,
-            'status_approval' => $statusApprovalBaru,
-            'catatan_revisi' => null,
-        ]);
+        return redirect()->back()->with('success', 'Surat ditolak dan dikembalikan ke pembuat untuk diperbaiki.');
+    }
 
-        return redirect()->route('keluar.index')->with('success', 'Perbaikan draf surat berhasil disimpan dan diajukan ulang.');
+    /** Pembuat membatalkan suratnya sebelum terbit. */
+    public function batalkan(Request $request, AksesSuratKeluar $akses, $id)
+    {
+        $surat = SuratKeluar::findOrFail($id);
+        abort_if($surat->status === 'Terbit', 403, 'Surat yang sudah terbit hanya dapat dicabut oleh HC atau Admin.');
+        abort_if($surat->status === 'Batal', 403, 'Surat ini sudah dibatalkan.');
+        abort_unless($akses->bolehBatalkan($request->user(), $surat), 403, 'Hanya pembuat yang dapat membatalkan surat ini.');
+
+        $request->validate(['alasan' => 'nullable|string|max:1000']);
+
+        return $this->ubahJadiBatal($surat, $request, 'Draft', 'Dibatalkan', 'Surat berhasil dibatalkan.');
+    }
+
+    /** HC/Admin mencabut surat terbit: status Batal, nomor tetap tercatat dan tidak dipakai ulang. */
+    public function cabut(Request $request, AksesSuratKeluar $akses, $id)
+    {
+        $surat = SuratKeluar::findOrFail($id);
+        abort_unless(in_array((int) $request->user()->role_id, AksesSuratKeluar::ROLE_PENCABUT, true), 403,
+            'Hanya HC atau Admin yang dapat mencabut surat yang sudah terbit.');
+        abort_unless($akses->bolehCabut($request->user(), $surat), 403, 'Hanya surat yang sudah terbit yang dapat dicabut.');
+
+        $request->validate(['alasan' => 'required|string|max:1000'], ['alasan.required' => 'Alasan pencabutan wajib diisi.']);
+
+        return $this->ubahJadiBatal($surat, $request, 'Terbit', 'Dicabut', 'Surat '.$surat->nomor_surat.' berhasil dicabut dan kini berstatus Dibatalkan.');
+    }
+
+    private function ubahJadiBatal(SuratKeluar $surat, Request $request, string $statusAwal, string $aksi, string $pesanSukses)
+    {
+        try {
+            DB::transaction(function () use ($surat, $request, $statusAwal, $aksi) {
+                $surat = SuratKeluar::lockForUpdate()->findOrFail($surat->id);
+                if ($surat->status !== $statusAwal) {
+                    throw new \DomainException('Status surat sudah berubah. Muat ulang halaman.');
+                }
+
+                $surat->update(['status' => 'Batal', 'alasan_batal' => $request->alasan]);
+                RiwayatSuratApproval::create([
+                    'surat_keluar_id' => $surat->id,
+                    'user_id' => $request->user()->id,
+                    'aksi' => $aksi,
+                    'catatan' => $request->alasan,
+                ]);
+            });
+        } catch (\DomainException $e) {
+            return redirect()->back()->with('error', $e->getMessage());
+        }
+
+        return redirect()->back()->with('success', $pesanSukses);
+    }
+
+    /**
+     * Langkah Menunggu terkecil dari surat yang sedang menunggu persetujuan (Draft, bukan Ditolak).
+     * Tanpa langkah aktif: 403 (tidak ada yang bisa diproses).
+     */
+    private function langkahAktifUntukDiproses(SuratKeluar $surat, bool $kunci = false): ApprovalSuratKeluar
+    {
+        abort_unless($surat->status === 'Draft' && $surat->status_approval !== 'Ditolak', 403,
+            'Surat ini tidak sedang menunggu persetujuan.');
+
+        $query = ApprovalSuratKeluar::where('surat_keluar_id', $surat->id)->where('status', 'Menunggu')->orderBy('urutan_langkah');
+        $langkah = ($kunci ? $query->lockForUpdate() : $query)->first();
+        abort_unless($langkah, 403, 'Tidak ada antrean persetujuan aktif untuk surat ini.');
+
+        return $langkah;
     }
 
     public function destroy($id)
@@ -218,6 +362,10 @@ class SuratKeluarController extends Controller
     {
         $surat = SuratKeluar::with(['template'])->findOrFail($id);
         $user = auth()->user();
+
+        if ($surat->status === 'Batal' || $surat->status_approval === 'Ditolak') {
+            return redirect()->back()->with('error', 'Surat ini tidak sedang menunggu persetujuan.');
+        }
 
         // 1. CARI ANTREAN AKTIF
         $approvalAktif = ApprovalSuratKeluar::where('surat_keluar_id', $surat->id)
@@ -269,6 +417,9 @@ class SuratKeluarController extends Controller
                 $surat = SuratKeluar::with(['template', 'unitPenerbit', 'pembuat'])->lockForUpdate()->findOrFail($surat->id);
                 if ($surat->status === 'Terbit') {
                     throw new \DomainException('Surat ini sudah terbit dengan nomor '.$surat->nomor_surat.'.');
+                }
+                if ($surat->status === 'Batal' || $surat->status_approval === 'Ditolak') {
+                    throw new \DomainException('Surat ini tidak sedang menunggu persetujuan.');
                 }
 
                 $antrean = ApprovalSuratKeluar::where('surat_keluar_id', $surat->id)
