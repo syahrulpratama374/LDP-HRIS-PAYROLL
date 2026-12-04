@@ -19,6 +19,8 @@ use Illuminate\Validation\ValidationException;
  */
 class PenangananItTicket
 {
+    public function __construct(private AuditItTicket $audit) {}
+
     /**
      * @param  array{status: mixed, persentase_progress: mixed, catatan: mixed}  $isian
      *
@@ -37,6 +39,7 @@ class PenangananItTicket
 
             $tiket->update(['status' => $status, 'persentase_progress' => $progres]);
             $this->catatRiwayat($tiket, $petugas, $statusLama, $progresLama, $catatan);
+            $this->audit->tangani($tiket, $statusLama, $progresLama);
 
             return $tiket;
         });
@@ -56,6 +59,7 @@ class PenangananItTicket
             $alasan = trim((string) $alasan);
             $this->catatRiwayat($tiket, $pelapor, $statusLama, $tiket->persentase_progress,
                 $alasan === '' ? 'Dibatalkan oleh pelapor.' : 'Dibatalkan oleh pelapor: '.$alasan);
+            $this->audit->batalkan($tiket, $statusLama, $alasan !== '');
 
             return $tiket;
         });

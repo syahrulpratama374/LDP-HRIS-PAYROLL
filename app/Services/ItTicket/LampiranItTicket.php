@@ -103,6 +103,14 @@ class LampiranItTicket
         return $path;
     }
 
+    /** Hapus lampiran yang batal dipakai (tiket gagal tersimpan). */
+    public function hapus(?string $path): void
+    {
+        if ($path) {
+            Storage::disk(self::DISK)->delete($path);
+        }
+    }
+
     /** Respons lampiran: gambar tampil di browser, PDF diunduh. */
     public function respons(ItTicket $tiket): StreamedResponse
     {

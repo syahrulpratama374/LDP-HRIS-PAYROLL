@@ -2,10 +2,12 @@
 
 namespace Tests\Feature\Sistem;
 
+use App\Models\AuditTrail;
 use App\Models\ItTicket;
 use App\Models\User;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -131,6 +133,22 @@ class LampiranItTicketTest extends ItTicketTestCase
             ->assertSessionHas('error', 'Lampiran gagal disimpan. Silakan coba lagi atau hubungi Admin.');
 
         $this->assertDatabaseCount('it_tickets', 0);
+    }
+
+    public function test_lampiran_dihapus_bila_tiket_gagal_disimpan(): void
+    {
+        Storage::fake('local');
+        // Audit Trail gagal di tengah transaksi → tiket batal, berkas yang sudah tertulis ikut dihapus
+        AuditTrail::creating(fn () => throw new \RuntimeException('DB putus'));
+
+        Exceptions::fake();
+
+        $this->lapor($this->pelapor(), UploadedFile::fake()->image('layar.jpg', 100, 100))->assertServerError();
+
+        Exceptions::assertReported(fn (\RuntimeException $e) => $e->getMessage() === 'DB putus');
+
+        $this->assertDatabaseCount('it_tickets', 0);
+        $this->assertSame([], Storage::disk('local')->allFiles());
     }
 
     private function tiketDenganLampiran(User $pelapor, UploadedFile $berkas): ItTicket

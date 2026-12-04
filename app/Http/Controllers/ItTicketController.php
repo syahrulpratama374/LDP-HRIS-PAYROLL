@@ -5,10 +5,12 @@ namespace App\Http\Controllers;
 use App\Models\ItTicket;
 use App\Models\RiwayatItTicket;
 use App\Models\User;
+use App\Services\ItTicket\AuditItTicket;
 use App\Services\ItTicket\LampiranItTicket;
 use App\Services\ItTicket\PenangananItTicket;
 use DomainException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
@@ -35,7 +37,7 @@ class ItTicketController extends Controller
     }
 
     // [KARYAWAN] Menyimpan tiket keluhan baru
-    public function store(Request $request, LampiranItTicket $lampiran)
+    public function store(Request $request, LampiranItTicket $lampiran, AuditItTicket $audit)
     {
         $request->validate([
             'judul' => 'required|string|max:150',
@@ -60,28 +62,44 @@ class ItTicketController extends Controller
             }
         }
 
-        $ticket = ItTicket::create([
-            'user_id' => $request->user()->id,
-            'judul' => $request->judul,
-            'modul' => $request->modul,
-            'prioritas' => $request->prioritas,
-            'deskripsi' => $request->deskripsi,
-            'file_lampiran' => $filePath,
-            'status' => ItTicket::STATUS_PENDING,
-            'persentase_progress' => 0,
-        ]);
+        // Tiket, riwayat pertama, dan Audit Trail tersimpan bersama (H4); bila gagal, lampiran tidak ditinggal yatim
+        try {
+            $this->simpanTiket($request, $filePath, $audit);
+        } catch (\Throwable $e) {
+            $lampiran->hapus($filePath);
 
-        // Catat entri awal ke tabel riwayat_it_tickets
-        RiwayatItTicket::create([
-            'ticket_id' => $ticket->id,
-            'user_id' => $request->user()->id,
-            'status_baru' => ItTicket::STATUS_PENDING,
-            'progress_sebelumnya' => 0,
-            'progress_baru' => 0,
-            'catatan' => 'Tiket kendala berhasil dibuat oleh pelapor.',
-        ]);
+            throw $e;
+        }
 
         return redirect()->route('ticket.index')->with('success', 'Tiket kendala berhasil dilaporkan ke tim operasional.');
+    }
+
+    private function simpanTiket(Request $request, ?string $filePath, AuditItTicket $audit): void
+    {
+        DB::transaction(function () use ($request, $filePath, $audit) {
+            $ticket = ItTicket::create([
+                'user_id' => $request->user()->id,
+                'judul' => $request->judul,
+                'modul' => $request->modul,
+                'prioritas' => $request->prioritas,
+                'deskripsi' => $request->deskripsi,
+                'file_lampiran' => $filePath,
+                'status' => ItTicket::STATUS_PENDING,
+                'persentase_progress' => 0,
+            ]);
+
+            // Catat entri awal ke tabel riwayat_it_tickets
+            RiwayatItTicket::create([
+                'ticket_id' => $ticket->id,
+                'user_id' => $request->user()->id,
+                'status_baru' => ItTicket::STATUS_PENDING,
+                'progress_sebelumnya' => 0,
+                'progress_baru' => 0,
+                'catatan' => 'Tiket kendala berhasil dibuat oleh pelapor.',
+            ]);
+
+            $audit->lapor($ticket);
+        });
     }
 
     /** Lampiran tiket dari disk privat; hanya pelapor dan petugas IT (termasuk Admin). */
