@@ -96,8 +96,8 @@ export default function AdminIndex({ tickets }) {
                                                     </div>
                                                     <div className="text-xs font-semibold text-indigo-600">Kategori: {t.modul}</div>
                                                     <div className="text-xs text-gray-500 mt-1 italic truncate max-w-xs">"{t.deskripsi}"</div>
-                                                    {t.file_lampiran && (
-                                                        <a href={`/storage/${t.file_lampiran}`} target="_blank" rel="noreferrer" className="text-xs text-indigo-600 hover:text-indigo-800 underline mt-2 inline-block font-semibold">
+                                                    {t.ada_lampiran && (
+                                                        <a href={route("ticket.lampiran", t.id)} target="_blank" rel="noreferrer" className="text-xs text-indigo-600 hover:text-indigo-800 underline mt-2 inline-block font-semibold">
                                                             Lihat Lampiran 📎
                                                         </a>
                                                     )}

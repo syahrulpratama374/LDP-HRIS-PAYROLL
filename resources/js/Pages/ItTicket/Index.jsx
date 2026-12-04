@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { Head, useForm, usePage } from "@inertiajs/react";
 import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout";
 
@@ -12,13 +12,18 @@ export default function Index({ tickets }) {
     });
 
     const { flash } = usePage().props;
+    // Input berkas tidak terkendali: dipasang ulang setelah berhasil agar nama berkas lama tidak tampil
+    const [kunciBerkas, setKunciBerkas] = useState(0);
 
     const handleSubmit = (e) => {
         e.preventDefault();
 
         post(route("ticket.store"), {
             forceFormData: true,
-            onSuccess: () => reset(),
+            onSuccess: () => {
+                reset();
+                setKunciBerkas((k) => k + 1);
+            },
         });
     };
 
@@ -83,6 +88,19 @@ export default function Index({ tickets }) {
 
                             <span className="leading-relaxed">
                                 {flash.success}
+                            </span>
+                        </div>
+                    )}
+
+                    {flash?.error && (
+                        <div
+                            className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs font-semibold text-rose-700 sm:px-4 sm:text-sm"
+                            role="alert"
+                        >
+                            <span className="mt-0.5 font-bold">!</span>
+
+                            <span className="leading-relaxed">
+                                {flash.error}
                             </span>
                         </div>
                     )}
@@ -240,7 +258,9 @@ export default function Index({ tickets }) {
                                 </label>
 
                                 <input
+                                    key={kunciBerkas}
                                     type="file"
+                                    accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"
                                     onChange={(e) =>
                                         setData(
                                             "file_lampiran",
@@ -249,6 +269,10 @@ export default function Index({ tickets }) {
                                     }
                                     className="mt-1.5 block w-full min-w-0 text-xs text-slate-500 file:mr-2 file:rounded-lg file:border-0 file:bg-[#F3EDF8] file:px-3 file:py-2 file:text-[10px] file:font-semibold file:text-[#431D6D] hover:file:bg-[#431D6D] hover:file:text-white sm:mt-2 sm:text-sm sm:file:mr-4 sm:file:px-4 sm:file:text-xs"
                                 />
+
+                                <p className="mt-1 text-[11px] text-slate-400">
+                                    JPG, PNG, atau PDF, maks. 2 MB. Gambar diperkecil otomatis.
+                                </p>
 
                                 {errors.file_lampiran && (
                                     <div className="mt-1.5 text-xs font-medium text-rose-500">
@@ -349,6 +373,16 @@ export default function Index({ tickets }) {
                                                             }
                                                         )}
                                                     </span>
+                                                    {t.ada_lampiran && (
+                                                        <a
+                                                            href={route("ticket.lampiran", t.id)}
+                                                            target="_blank"
+                                                            rel="noreferrer"
+                                                            className="text-[10px] font-semibold text-[#431D6D] underline hover:text-[#2A164E]"
+                                                        >
+                                                            Lihat lampiran
+                                                        </a>
+                                                    )}
                                                 </div>
                                             </div>
 
@@ -452,6 +486,16 @@ export default function Index({ tickets }) {
                                                             }
                                                         )}
                                                     </div>
+                                                    {t.ada_lampiran && (
+                                                        <a
+                                                            href={route("ticket.lampiran", t.id)}
+                                                            target="_blank"
+                                                            rel="noreferrer"
+                                                            className="text-[10px] font-semibold text-[#431D6D] underline hover:text-[#2A164E]"
+                                                        >
+                                                            Lihat lampiran
+                                                        </a>
+                                                    )}
                                                 </td>
 
                                                 <td className="px-5 py-3">

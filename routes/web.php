@@ -137,6 +137,7 @@ Route::middleware(['auth', 'verified', 'dynamic.role'])->group(function () {
 
     Route::get('/it-ticket', [ItTicketController::class, 'index'])->name('ticket.index');
     Route::post('/it-ticket', [ItTicketController::class, 'store'])->name('ticket.store');
+    Route::get('/it-ticket/{ticket}/lampiran', [ItTicketController::class, 'lampiran'])->whereNumber('ticket')->name('ticket.lampiran');
 
     Route::get('/logbook-shift', [LogbookController::class, 'index'])->name('logbook.index');
     Route::post('/logbook-shift', [LogbookController::class, 'store'])->name('logbook.store');

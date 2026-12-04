@@ -33,6 +33,7 @@ class AppServiceProvider extends ServiceProvider
         Vite::prefetch(concurrency: 3);
 
         Gate::define('tangani-it-ticket', fn (User $user): bool => ItTicket::bolehDitanganiOleh($user));
+        Gate::define('lihat-lampiran-it-ticket', fn (User $user, ItTicket $tiket): bool => $tiket->lampiranBolehDibukaOleh($user));
         Gate::define('lihat-data-sensitif', fn (User $user, Karyawan $pemilik): bool => DataSensitifKaryawan::bolehLihat($user, $pemilik));
         Gate::define('lihat-foto-absensi', fn (User $user, Absensi $absensi): bool => $absensi->fotoBolehDilihatOleh($user));
         Gate::define('lihat-surat-keluar', fn (User $user, SuratKeluar $surat): bool => app(AksesSuratKeluar::class)->bolehLihat($user, $surat));

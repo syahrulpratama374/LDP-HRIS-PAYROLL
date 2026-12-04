@@ -31,6 +31,17 @@ class ItTicket extends Model
         return $user->karyawan?->departemen?->kode_departemen === self::KODE_DEPARTEMEN_PENANGAN;
     }
 
+    /** Lampiran hanya untuk pelapor tiket dan petugas IT (Admin termasuk petugas). */
+    public function lampiranBolehDibukaOleh(User $user): bool
+    {
+        return (int) $this->user_id === (int) $user->id || self::bolehDitanganiOleh($user);
+    }
+
+    /** Path berkas di disk privat tidak dikirim ke browser; halaman memakai `ada_lampiran` + route `ticket.lampiran`. */
+    protected $hidden = ['file_lampiran'];
+
+    protected $appends = ['ada_lampiran'];
+
     protected $fillable = [
         'user_id',
         'judul',
@@ -41,6 +52,11 @@ class ItTicket extends Model
         'status',
         'persentase_progress',
     ];
+
+    public function getAdaLampiranAttribute(): bool
+    {
+        return (bool) $this->file_lampiran;
+    }
 
     public function user()
     {

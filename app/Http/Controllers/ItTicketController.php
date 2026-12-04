@@ -4,11 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Models\ItTicket;
 use App\Models\RiwayatItTicket;
+use App\Services\ItTicket\LampiranItTicket;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
-use Intervention\Image\Facades\Image; // Pastikan package ini sudah diinstal
 
 class ItTicketController extends Controller
 {
@@ -28,31 +27,24 @@ class ItTicketController extends Controller
     }
 
     // [KARYAWAN] Menyimpan tiket keluhan baru
-    public function store(Request $request)
+    public function store(Request $request, LampiranItTicket $lampiran)
     {
         $request->validate([
             'judul' => 'required|string|max:150',
             'modul' => 'required|string|max:100',
             'prioritas' => 'required|in:Rendah,Sedang,Tinggi,Darurat',
             'deskripsi' => 'required|string',
-            'file_lampiran' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:2048', // Batas asli sebelum kompresi
-        ]);
+            'file_lampiran' => LampiranItTicket::aturan(),
+        ], LampiranItTicket::pesan());
 
         $filePath = null;
         if ($request->hasFile('file_lampiran')) {
-            $file = $request->file('file_lampiran');
-            $extension = strtolower($file->getClientOriginalExtension());
+            try {
+                $filePath = $lampiran->simpan($request->file('file_lampiran'));
+            } catch (\Throwable $e) {
+                report($e);
 
-            // Kompresi otomatis ke WebP HANYA jika file adalah gambar
-            if (in_array($extension, ['jpg', 'jpeg', 'png'])) {
-                $filename = 'it_tickets/'.uniqid().'.webp';
-                $image = Image::make($file)->encode('webp', 75); // Kualitas 75%
-
-                Storage::disk('public')->put($filename, (string) $image);
-                $filePath = $filename;
-            } else {
-                // Jika PDF, simpan normal tanpa kompresi
-                $filePath = $file->store('it_tickets', 'public');
+                return redirect()->back()->withInput()->with('error', LampiranItTicket::PESAN_GAGAL_SIMPAN);
             }
         }
 
@@ -77,6 +69,14 @@ class ItTicketController extends Controller
         ]);
 
         return redirect()->route('ticket.index')->with('success', 'Tiket kendala berhasil dilaporkan ke tim operasional.');
+    }
+
+    /** Lampiran tiket dari disk privat; hanya pelapor dan petugas IT (termasuk Admin). */
+    public function lampiran(ItTicket $ticket, LampiranItTicket $lampiran)
+    {
+        abort_unless(Gate::allows('lihat-lampiran-it-ticket', $ticket), 403, 'Anda tidak berhak membuka lampiran tiket ini.');
+
+        return $lampiran->respons($ticket);
     }
 
     // [ADMIN / TIM HC-GA] Menampilkan seluruh antrean tiket masuk
