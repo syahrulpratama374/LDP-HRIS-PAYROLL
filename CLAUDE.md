@@ -25,7 +25,7 @@ php artisan ldp:daily-automation   # scheduled daily 00:00 (routes/console.php)
 php artisan ai:snapshot            # regenerates AI_CONTEXT.md (dir tree, routes, live DB schema)
 ```
 
-Docker: `docker-compose up` brings up `app` (php-fpm), nginx on :8000, MySQL 8 (`ldp_hris_payroll`, root/root), Redis, and a Vite container on :5173. The local `.env` uses `DB_HOST=mysql`, so artisan commands touching the DB must run inside the `app` container (`docker exec -it ldp_app php artisan ...`). Tests use in-memory SQLite (phpunit.xml). The suite has 807 tests (650 test methods in 92 files, as of 2026-12-04): Breeze auth/profile plus feature tests under `tests/Feature/{Kepegawaian,Keuangan,Persuratan,Sistem,Spj}` (WhatsApp tests in `tests/Feature/Sistem/WhatsApp`), `DashboardTest`, and unit tests in `tests/Unit`.
+Docker: `docker-compose up` brings up `app` (php-fpm), nginx on :8000, MySQL 8 (`ldp_hris_payroll`, root/root), Redis, and a Vite container on :5173. The local `.env` uses `DB_HOST=mysql`, so artisan commands touching the DB must run inside the `app` container (`docker exec -it ldp_app php artisan ...`). Tests use in-memory SQLite (phpunit.xml). The suite has 910 tests (705 test methods in 103 files, as of 2026-12-06): Breeze auth/profile plus feature tests under `tests/Feature/{Kepegawaian,Keuangan,Persuratan,Sistem,Spj}` (WhatsApp tests in `tests/Feature/Sistem/WhatsApp`), `DashboardTest`, and unit tests in `tests/Unit`.
 
 `AI_CONTEXT.md` contains a generated dump of every table's columns — check it for schema before reading migrations (regenerate with `ai:snapshot` if stale).
 
