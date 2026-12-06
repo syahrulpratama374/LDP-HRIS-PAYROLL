@@ -9,6 +9,7 @@ import Modal from "@/Components/Modal";
 import TableToolbar, { FilterSelect } from "@/Components/TableToolbar";
 import SortableHeader from "@/Components/SortableHeader";
 import Pagination from "@/Components/Pagination";
+import PenandaJatuhTempo from "@/Components/Aset/PenandaJatuhTempo";
 
 const WARNA_STATUS = {
     Tersedia: "bg-green-100 text-green-800",
@@ -78,6 +79,27 @@ export default function Index({
     };
 
     const propsSort = { activeSort: filters.sort, activeDir: filters.dir, onSort: handleSort };
+
+    const kosong =
+        adaFilterAktif ? (
+        <div className="flex flex-col items-center gap-3 text-gray-500">
+            <SearchX className="h-10 w-10 text-indigo-300" aria-hidden="true" />
+            <p className="font-semibold text-gray-700">
+                Aset tidak ditemukan.
+            </p>
+            <p className="text-sm">
+                Coba ubah kata kunci atau reset filter.
+            </p>
+            <SecondaryButton onClick={resetFilter}>
+                Reset filter
+            </SecondaryButton>
+        </div>
+    ) : (
+        <div className="flex flex-col items-center gap-3 text-gray-500">
+            <PackageOpen className="h-10 w-10 text-indigo-300" aria-hidden="true" />
+            <p>Belum ada aset terdaftar di sistem.</p>
+        </div>
+    );
     const kelasTh = "px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase border-r whitespace-nowrap";
 
     return (
@@ -153,7 +175,75 @@ export default function Index({
                             />
                         </TableToolbar>
 
-                        <div className="overflow-x-auto">
+                        {/* HP: kartu; md ke atas: tabel */}
+                        <div className="space-y-3 md:hidden">
+                            {daftar.length === 0 ? (
+                                <div className="rounded-lg border px-4 py-10 text-center">{kosong}</div>
+                            ) : (
+                                daftar.map((aset) => (
+                                    <article key={aset.id} className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
+                                        <div className="flex items-start gap-3">
+                                            {aset.qr_code_path && (
+                                                <a href={`/storage/${aset.qr_code_path}`} download={`QR-${aset.kode_aset}.svg`} className="shrink-0" title="Unduh QR">
+                                                    <img src={`/storage/${aset.qr_code_path}`} alt={`QR ${aset.kode_aset}`} className="h-14 w-14 rounded border border-gray-300 bg-white p-1" />
+                                                </a>
+                                            )}
+                                            <div className="min-w-0 flex-1">
+                                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                                    <span className="font-bold text-gray-900">{aset.kode_aset}</span>
+                                                    <span className={`px-2.5 py-0.5 text-xs font-bold rounded-full ${WARNA_STATUS[aset.status] ?? "bg-gray-100 text-gray-800"}`}>
+                                                        {aset.status}
+                                                    </span>
+                                                </div>
+                                                <div className="font-semibold text-indigo-600 break-words">{aset.nama_aset}</div>
+                                                <div className="text-xs text-gray-500 uppercase tracking-wider">{aset.kategori}</div>
+                                            </div>
+                                        </div>
+                                        <dl className="mt-3 grid grid-cols-2 gap-2 text-sm">
+                                            <div>
+                                                <dt className="text-xs text-gray-500">Pemegang</dt>
+                                                <dd className="font-semibold text-gray-800 break-words">
+                                                    {aset.penanggung_jawab_id ? (
+                                                        <>
+                                                            {aset.penanggung_jawab?.nama_lengkap}
+                                                            <span className="block text-xs font-normal text-gray-500">
+                                                                {aset.penanggung_jawab?.departemen?.nama_departemen}
+                                                            </span>
+                                                        </>
+                                                    ) : (
+                                                        <span className="italic font-normal text-gray-400">Di gudang</span>
+                                                    )}
+                                                </dd>
+                                            </div>
+                                            <div>
+                                                <dt className="text-xs text-gray-500">Harga beli</dt>
+                                                <dd className="font-semibold text-gray-800">{aset.harga_beli ? formatRupiah(aset.harga_beli) : "-"}</dd>
+                                            </div>
+                                        </dl>
+                                        <PenandaJatuhTempo tanggal={aset.tgl_expired_pajak} sisaHari={aset.sisa_hari_pajak} />
+                                        <div className="mt-3 flex justify-end gap-2">
+                                            <Link
+                                                href={route("admin.aset.edit", aset.id)}
+                                                className="bg-gray-200 hover:bg-gray-300 text-gray-800 px-3 py-1.5 rounded-md text-xs font-bold transition"
+                                            >
+                                                Edit
+                                            </Link>
+                                            <button
+                                                type="button"
+                                                onClick={() => setAkanDihapus(aset)}
+                                                disabled={!!aset.penanggung_jawab_id}
+                                                title={aset.penanggung_jawab_id ? "Kembalikan aset ke gudang (kosongkan pemegang) sebelum menghapus." : undefined}
+                                                className="bg-red-100 hover:bg-red-200 text-red-700 px-3 py-1.5 rounded-md text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-40"
+                                            >
+                                                Hapus
+                                            </button>
+                                        </div>
+                                    </article>
+                                ))
+                            )}
+                        </div>
+
+                        <div className="hidden overflow-x-auto md:block">
                             <table className="w-full min-w-[60rem] divide-y divide-gray-200 border">
                                 <thead className="bg-gray-50">
                                     <tr>
@@ -181,25 +271,7 @@ export default function Index({
                                     {daftar.length === 0 ? (
                                         <tr>
                                             <td colSpan="6" className="px-6 py-12 text-center">
-                                                {adaFilterAktif ? (
-                                                    <div className="flex flex-col items-center gap-3 text-gray-500">
-                                                        <SearchX className="h-10 w-10 text-indigo-300" aria-hidden="true" />
-                                                        <p className="font-semibold text-gray-700">
-                                                            Aset tidak ditemukan.
-                                                        </p>
-                                                        <p className="text-sm">
-                                                            Coba ubah kata kunci atau reset filter.
-                                                        </p>
-                                                        <SecondaryButton onClick={resetFilter}>
-                                                            Reset filter
-                                                        </SecondaryButton>
-                                                    </div>
-                                                ) : (
-                                                    <div className="flex flex-col items-center gap-3 text-gray-500">
-                                                        <PackageOpen className="h-10 w-10 text-indigo-300" aria-hidden="true" />
-                                                        <p>Belum ada aset terdaftar di sistem.</p>
-                                                    </div>
-                                                )}
+                                                {kosong}
                                             </td>
                                         </tr>
                                     ) : (
@@ -263,12 +335,7 @@ export default function Index({
                                                     <div className="text-sm font-semibold text-gray-800 whitespace-nowrap">
                                                         {aset.harga_beli ? formatRupiah(aset.harga_beli) : "-"}
                                                     </div>
-                                                    {aset.tgl_expired_pajak && (
-                                                        <div className="text-xs text-red-600 mt-1 font-bold whitespace-nowrap">
-                                                            Exp Pajak:{" "}
-                                                            {new Date(aset.tgl_expired_pajak).toLocaleDateString("id-ID")}
-                                                        </div>
-                                                    )}
+                                                    <PenandaJatuhTempo tanggal={aset.tgl_expired_pajak} sisaHari={aset.sisa_hari_pajak} />
                                                 </td>
                                                 <td className="px-6 py-4 text-center border-r">
                                                     <span
@@ -325,8 +392,8 @@ export default function Index({
                             {akanDihapus?.nama_aset}
                         </span>{" "}
                         ({akanDihapus?.kode_aset}) beserta file QR Code-nya akan
-                        dihapus secara permanen. Tindakan ini tidak dapat
-                        dibatalkan.
+                        dihapus secara permanen. Kode asetnya tidak akan dipakai
+                        ulang. Tindakan ini tidak dapat dibatalkan.
                     </p>
                     <div className="mt-6 flex justify-end gap-3">
                         <SecondaryButton

@@ -63,7 +63,7 @@ class PropsAsetBroadcastTest extends KeuanganTestCase
         $props = $this->props($this->actingAs($this->admin)->get(route('admin.aset.index')));
         $aset = $props['asets']['data'][0];
 
-        $this->assertSame(['harga_beli', 'id', 'kategori', 'kode_aset', 'nama_aset', 'penanggung_jawab', 'penanggung_jawab_id', 'qr_code_path', 'status', 'tgl_expired_pajak'], $this->kunci($aset));
+        $this->assertSame(['harga_beli', 'id', 'kategori', 'kode_aset', 'nama_aset', 'penanggung_jawab', 'penanggung_jawab_id', 'qr_code_path', 'sisa_hari_pajak', 'status', 'tgl_expired_pajak'], $this->kunci($aset));
         $this->assertSame(['nama_lengkap' => 'Dudu Pemegang', 'departemen' => ['nama_departemen' => 'Human Capital']], $aset['penanggung_jawab']);
         $this->assertSame([['id' => $this->karyawanId, 'nama_lengkap' => 'Dudu Pemegang']], $props['pemegangs']);
     }
@@ -87,8 +87,8 @@ class PropsAsetBroadcastTest extends KeuanganTestCase
     {
         $daftar = $this->props($this->actingAs($this->admin)->get(route('pengumuman.index')));
         // A7: sasaran berupa label, status tayang, nama pembuat tampil, penanda otomatis dan hak kelola (tanpa email/username)
-        $this->assertSame(['bisa_cabut', 'bisa_ubah', 'id', 'judul', 'otomatis', 'pembuat', 'sasaran', 'status_tayang', 'tgl_mulai', 'tgl_selesai', 'tipe_banner'], $this->kunci($daftar['pengumumans'][0]));
-        $this->assertSame('Direktur Uji', $daftar['pengumumans'][0]['pembuat']);
+        $this->assertSame(['bisa_cabut', 'bisa_ubah', 'id', 'judul', 'otomatis', 'pembuat', 'sasaran', 'status_tayang', 'tgl_mulai', 'tgl_selesai', 'tipe_banner'], $this->kunci($daftar['pengumumans']['data'][0]));
+        $this->assertSame('Direktur Uji', $daftar['pengumumans']['data'][0]['pembuat']);
 
         $form = $this->props($this->actingAs($this->admin)->get(route('pengumuman.create')));
         $this->assertSame([['id' => 1, 'kode_departemen' => 'HC', 'nama_departemen' => 'Human Capital']], $form['departemens']);

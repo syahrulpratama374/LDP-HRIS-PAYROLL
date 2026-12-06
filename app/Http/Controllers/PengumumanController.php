@@ -29,16 +29,39 @@ class PengumumanController extends Controller
 
     public const PANJANG_MAKS_ISI = 5000;
 
+    public const PILIHAN_PER_HALAMAN = [15, 30, 50];
+
+    public const PILIHAN_STATUS = [Pengumuman::STATUS_TERJADWAL, Pengumuman::STATUS_TAYANG, Pengumuman::STATUS_BERAKHIR, Pengumuman::STATUS_DICABUT];
+
     public function index(Request $request): Response
     {
         $user = $request->user();
         $labelDepartemen = $this->labelDepartemen();
+        $hariIni = now()->toDateString();
+
+        // Filter (A8): nilai tak dikenal diabaikan
+        $cari = trim((string) $request->query('cari', ''));
+        $status = in_array($request->query('status'), self::PILIHAN_STATUS, true) ? $request->query('status') : '';
+        $tipe = in_array($request->query('tipe'), Pengumuman::TIPE, true) ? $request->query('tipe') : '';
+        $perHalaman = in_array((int) $request->query('per_page'), self::PILIHAN_PER_HALAMAN, true)
+            ? (int) $request->query('per_page') : self::PILIHAN_PER_HALAMAN[0];
 
         // Props hanya kolom yang ditampilkan (SRS 22 T10); status tayang dihitung server per tanggal Jakarta
         $pengumumans = Pengumuman::with('pembuat:id,name')
+            ->when($cari !== '', function ($q) use ($cari) {
+                // % dan _ dari masukan diperlakukan sebagai teks biasa (ESCAPE eksplisit: sama di MySQL dan SQLite)
+                $q->whereRaw("judul LIKE ? ESCAPE '!'", ['%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $cari).'%']);
+            })
+            ->when($tipe !== '', fn ($q) => $q->where('tipe_banner', $tipe))
+            ->when($status === Pengumuman::STATUS_DICABUT, fn ($q) => $q->where('is_aktif', false))
+            ->when($status === Pengumuman::STATUS_TERJADWAL, fn ($q) => $q->where('is_aktif', true)->where('tgl_mulai', '>', $hariIni))
+            ->when($status === Pengumuman::STATUS_BERAKHIR, fn ($q) => $q->where('is_aktif', true)->where('tgl_selesai', '<', $hariIni))
+            ->when($status === Pengumuman::STATUS_TAYANG, fn ($q) => $q->where('is_aktif', true)
+                ->where('tgl_mulai', '<=', $hariIni)->where('tgl_selesai', '>=', $hariIni))
             ->orderBy('created_at', 'desc')->orderBy('id', 'desc')
-            ->get()
-            ->map(fn (Pengumuman $p) => [
+            ->paginate($perHalaman)
+            ->withQueryString()
+            ->through(fn (Pengumuman $p) => [
                 'id' => $p->id,
                 'judul' => $p->judul,
                 'tipe_banner' => $p->tipe_banner,
@@ -54,6 +77,10 @@ class PengumumanController extends Controller
 
         return Inertia::render('Pengumuman/Index', [
             'pengumumans' => $pengumumans,
+            'filters' => ['cari' => $cari, 'status' => $status, 'tipe' => $tipe, 'per_page' => $perHalaman],
+            'pilihanStatus' => self::PILIHAN_STATUS,
+            'pilihanTipe' => Pengumuman::TIPE,
+            'pilihanPerHalaman' => self::PILIHAN_PER_HALAMAN,
         ]);
     }
 

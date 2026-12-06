@@ -8,6 +8,7 @@ use App\Models\PengaturanSuratLayout;
 use App\Services\Aset\AuditAset;
 use App\Services\Aset\PenomoranKodeAset;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
@@ -81,6 +82,10 @@ class AsetController extends Controller
                 'kategori' => $a->kategori,
                 'harga_beli' => $a->harga_beli,
                 'tgl_expired_pajak' => $a->tgl_expired_pajak,
+                // Sisa hari menuju jatuh tempo (negatif = sudah lewat), dihitung per tanggal Jakarta (A8)
+                'sisa_hari_pajak' => $a->tgl_expired_pajak
+                    ? (int) now()->startOfDay()->diffInDays(Carbon::parse($a->tgl_expired_pajak)->startOfDay(), false)
+                    : null,
                 'status' => $a->status,
                 'qr_code_path' => $a->qr_code_path,
                 'penanggung_jawab_id' => $a->penanggung_jawab_id,

@@ -57,7 +57,7 @@ class BroadcastKelolaTest extends KeuanganTestCase
     /** @return array<int, array<string, mixed>> */
     private function daftar(User $user): array
     {
-        return $this->actingAs($user)->get(route('pengumuman.index'))->assertOk()->viewData('page')['props']['pengumumans'];
+        return $this->actingAs($user)->get(route('pengumuman.index'))->assertOk()->viewData('page')['props']['pengumumans']['data'];
     }
 
     public function test_daftar_menampilkan_nama_departemen_sasaran(): void
