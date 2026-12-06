@@ -167,18 +167,19 @@ export default function Karyawan({
     // =========================================================
 
     const pengumumanTerurut = [...(pengumuman || [])].sort((a, b) => {
+        // Penting (mis. pengingat pajak aset) selalu paling atas; urutan sama dengan server
         const prioritas = {
-            Peringatan: 1,
-            Info: 2,
-            Sukses: 3,
+            Penting: 1,
+            Peringatan: 2,
+            Info: 3,
+            Sukses: 4,
         };
 
         const pa = prioritas[a.tipe_banner] || 99;
         const pb = prioritas[b.tipe_banner] || 99;
 
-        if (pa !== pb) return pa - pb;
-
-        return new Date(b.created_at || 0) - new Date(a.created_at || 0);
+        // Tipe sama: pertahankan urutan server (terbaru per hari, lalu yang berakhir terdekat)
+        return pa - pb;
     });
 
     // =========================================================
@@ -715,6 +716,11 @@ export default function Karyawan({
                                     .slice(0, 3)
                                     .map((item, index) => {
                                         const bannerStyle = {
+                                            Penting: {
+                                                dot: "bg-red-600",
+                                                badge: "bg-red-50 text-red-700",
+                                                ring: "border-red-200 hover:border-red-300",
+                                            },
                                             Peringatan: {
                                                 dot: "bg-amber-500",
                                                 badge: "bg-amber-50 text-amber-600",

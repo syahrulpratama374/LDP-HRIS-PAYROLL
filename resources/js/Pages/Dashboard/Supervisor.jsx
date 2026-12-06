@@ -96,11 +96,12 @@ export default function Supervisor({
     const defaultStyle = { box: "bg-white/5 border-white/10 text-purple-200", label: "-" };
 
     const pengumumanTerurut = [...(pengumuman || [])].sort((a, b) => {
-        const prioritas = { Peringatan: 1, Info: 2, Sukses: 3 };
+        // Penting (mis. pengingat pajak aset) selalu paling atas; urutan sama dengan server
+        const prioritas = { Penting: 1, Peringatan: 2, Info: 3, Sukses: 4 };
         const pa = prioritas[a.tipe_banner] || 99;
         const pb = prioritas[b.tipe_banner] || 99;
-        if (pa !== pb) return pa - pb;
-        return new Date(b.created_at || 0) - new Date(a.created_at || 0);
+        // Tipe sama: pertahankan urutan server (terbaru per hari, lalu yang berakhir terdekat)
+        return pa - pb;
     });
 
     // =========================================================
@@ -335,7 +336,7 @@ export default function Supervisor({
                         {pengumumanTerurut.length > 0 ? (
                             <div className="space-y-2.5">
                                 {pengumumanTerurut.slice(0, 3).map((item, index) => {
-                                    const bannerStyle = { Peringatan: { dot: "bg-amber-500", badge: "bg-amber-50 text-amber-600", ring: "hover:border-amber-200" }, Info: { dot: "bg-[#431D6D]", badge: "bg-[#F3EDF8] text-[#431D6D]", ring: "hover:border-[#431D6D]/30" }, Sukses: { dot: "bg-emerald-500", badge: "bg-emerald-50 text-emerald-600", ring: "hover:border-emerald-200" } };
+                                    const bannerStyle = { Penting: { dot: "bg-red-600", badge: "bg-red-50 text-red-700", ring: "border-red-200 hover:border-red-300" }, Peringatan: { dot: "bg-amber-500", badge: "bg-amber-50 text-amber-600", ring: "hover:border-amber-200" }, Info: { dot: "bg-[#431D6D]", badge: "bg-[#F3EDF8] text-[#431D6D]", ring: "hover:border-[#431D6D]/30" }, Sukses: { dot: "bg-emerald-500", badge: "bg-emerald-50 text-emerald-600", ring: "hover:border-emerald-200" } };
                                     const style = bannerStyle[item.tipe_banner] || bannerStyle.Info;
                                     return (
                                         <article key={item.id} className={`group rounded-xl border border-slate-200 bg-white px-4 py-4 transition hover:bg-[#FCFAFD] sm:px-5 ${style.ring}`}>

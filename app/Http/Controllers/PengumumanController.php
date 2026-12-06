@@ -7,6 +7,7 @@ use App\Models\Pengumuman;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 
 class PengumumanController extends Controller
@@ -45,7 +46,7 @@ class PengumumanController extends Controller
             'target_audiens' => 'required|string',
             'tgl_mulai' => 'required|date',
             'tgl_selesai' => 'required|date|after_or_equal:tgl_mulai',
-            'tipe_banner' => 'required|in:Info,Peringatan,Sukses',
+            'tipe_banner' => ['required', Rule::in(Pengumuman::TIPE)],
         ]);
 
         Pengumuman::create([
@@ -93,7 +94,19 @@ class PengumumanController extends Controller
         }
 
         // Hanya kolom yang ditampilkan di papan pengumuman dashboard + nama pembuat (SRS 22 T10)
-        return $query->with('pembuat:id,name')->orderBy('created_at', 'desc')->get()
+        // Urutan tampil (K6): tipe (Penting paling atas), lalu hari dibuat terbaru, lalu yang berakhir paling dekat
+        // (beberapa pengingat dari satu jalan perintah harian: jatuh tempo terdekat di atas), lalu terbaru.
+        // Dashboard eksekutif mengambil 4 teratas; dashboard Supervisor/Karyawan mempertahankan urutan ini.
+        $kunci = fn (Pengumuman $p) => [Pengumuman::peringkatTipe($p->tipe_banner), $p->created_at?->toDateString(), (string) $p->tgl_selesai, $p->created_at, $p->id];
+
+        return $query->with('pembuat:id,name')->get()
+            ->sort(function (Pengumuman $a, Pengumuman $b) use ($kunci) {
+                [$ta, $ha, $sa, $wa, $ia] = $kunci($a);
+                [$tb, $hb, $sb, $wb, $ib] = $kunci($b);
+
+                return [$ta, $hb, $sa, $wb, $ib] <=> [$tb, $ha, $sb, $wa, $ia];
+            })
+            ->values()
             ->map(fn (Pengumuman $p) => [
                 'id' => $p->id,
                 'judul' => $p->judul,

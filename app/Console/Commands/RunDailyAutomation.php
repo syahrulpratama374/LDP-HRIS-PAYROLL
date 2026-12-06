@@ -3,11 +3,10 @@
 namespace App\Console\Commands;
 
 use App\Models\Absensi;
-use App\Models\Aset;
 use App\Models\JadwalShiftKaryawan;
 use App\Models\Karyawan;
 use App\Models\PengajuanCuti;
-use App\Models\Pengumuman;
+use App\Services\Aset\PengingatPajakAset;
 use App\Services\Spj\DinasLuarService;
 use Carbon\Carbon;
 use Illuminate\Console\Command;
@@ -20,7 +19,7 @@ class RunDailyAutomation extends Command
     // Nama perintah yang akan dipanggil di terminal
     protected $signature = 'ldp:daily-automation {--tanggal= : Tanggal (Y-m-d) yang dievaluasi untuk Alpha; default kemarin}';
 
-    protected $description = 'Menjalankan tugas otomatis harian (Auto-Cuti, Auto-Alpha/Dinas Luar SPJ & Peringatan Pajak Aset)';
+    protected $description = 'Menjalankan tugas otomatis harian (Auto-Cuti, Auto-Alpha/Dinas Luar SPJ & Pengingat Pajak Aset)';
 
     public function handle()
     {
@@ -62,28 +61,12 @@ class RunDailyAutomation extends Command
         [$jumlahAlpha, $jumlahDinasLuar] = $this->generateAlpha($tanggalAlpha);
 
         // ==========================================
-        // 3. PERINGATAN PAJAK ASET (H-30)
+        // 3. PENGINGAT PAJAK ASET (0–30 hari, sekali per tanggal jatuh tempo; SRS 22 A6)
         // ==========================================
-        $hMin30 = Carbon::today()->addDays(30)->toDateString();
-        $asetExpired = Aset::whereDate('tgl_expired_pajak', $hMin30)->get();
-
-        $jumlahAset = 0;
-        foreach ($asetExpired as $aset) {
-            Pengumuman::create([
-                'judul' => '🚨 PERINGATAN PAJAK ASET: '.$aset->kode_aset,
-                'konten' => "Pajak/Lisensi untuk aset **{$aset->nama_aset}** ({$aset->kode_aset}) akan habis tempo pada **{$aset->tgl_expired_pajak}**. Mohon tim GA/Admin segera melakukan perpanjangan.",
-                'pembuat_id' => 1, // Dibuat otomatis atas nama Super Admin (ID 1)
-                'target_audiens' => 'Global',
-                'tgl_mulai' => $hariIni,
-                'tgl_selesai' => $hMin30,
-                'tipe_banner' => 'Penting',
-                'is_aktif' => true,
-            ]);
-            $jumlahAset++;
-        }
+        $jumlahAset = app(PengingatPajakAset::class)->jalankan(Carbon::today());
 
         // Catat hasil kerja robot di terminal dan log sistem
-        $pesan = "Daily Automation Selesai: {$jumlahCuti} Cuti dieksekusi, {$jumlahAlpha} Alpha & {$jumlahDinasLuar} Dinas Luar otomatis dibuat ({$tanggalAlpha}), {$jumlahAset} Peringatan Aset dibuat.";
+        $pesan = "Daily Automation Selesai: {$jumlahCuti} Cuti dieksekusi, {$jumlahAlpha} Alpha & {$jumlahDinasLuar} Dinas Luar otomatis dibuat ({$tanggalAlpha}), {$jumlahAset} Pengingat Pajak Aset dibuat.";
         $this->info($pesan);
         Log::info($pesan);
     }

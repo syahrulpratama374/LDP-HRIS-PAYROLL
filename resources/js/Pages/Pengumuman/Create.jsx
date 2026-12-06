@@ -68,6 +68,12 @@ export default function Create({ departemens }) {
                                         className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 font-bold"
                                     >
                                         <option
+                                            value="Penting"
+                                            className="text-red-600"
+                                        >
+                                            Penting (Merah - Selalu Paling Atas)
+                                        </option>
+                                        <option
                                             value="Info"
                                             className="text-blue-600"
                                         >

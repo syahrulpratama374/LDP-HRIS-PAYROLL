@@ -284,8 +284,15 @@ export default function Dashboard({ kpi, sebaranDepartemen, komposisiPayroll, pe
                             {pengumuman.length ? (
                                 <ul className="space-y-3">
                                     {pengumuman.map((p) => (
-                                        <li key={p.id} className="border-l-2 border-[#F3B817] pl-3">
-                                            <div className="text-sm font-medium text-slate-800">{p.judul}</div>
+                                        <li key={p.id} className={`border-l-2 pl-3 ${p.tipe_banner === "Penting" ? "border-red-600" : "border-[#F3B817]"}`}>
+                                            <div className="text-sm font-medium text-slate-800">
+                                                {p.tipe_banner === "Penting" && (
+                                                    <span className="mr-1.5 rounded-full bg-red-50 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-red-700">
+                                                        Penting
+                                                    </span>
+                                                )}
+                                                {p.judul}
+                                            </div>
                                             <p className="text-xs text-slate-500 line-clamp-2 mt-0.5">{p.konten}</p>
                                             <div className="text-[11px] text-slate-400 mt-1">
                                                 s.d. {new Date(p.tgl_selesai).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" })}

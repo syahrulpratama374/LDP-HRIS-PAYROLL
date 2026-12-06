@@ -113,7 +113,7 @@ export default function Index({ pengumumans }) {
                                                     </div>
                                                     <div
                                                         className={`text-xs font-semibold mt-1 
-                                                        ${p.tipe_banner === "Info" ? "text-blue-600" : p.tipe_banner === "Peringatan" ? "text-orange-600" : "text-green-600"}`}
+                                                        ${{ Penting: "text-red-600", Peringatan: "text-orange-600", Info: "text-blue-600", Sukses: "text-green-600" }[p.tipe_banner] || "text-gray-600"}`}
                                                     >
                                                         Banner: {p.tipe_banner}
                                                     </div>
