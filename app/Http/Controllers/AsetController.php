@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Aset;
 use App\Models\Karyawan;
 use App\Models\PengaturanSuratLayout;
+use App\Services\Aset\AuditAset;
 use App\Services\Aset\PenomoranKodeAset;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -205,14 +206,14 @@ class AsetController extends Controller
     }
 
     // [ADMIN / GA] Menyimpan Aset & Mencetak QR Code Otomatis
-    public function store(Request $request, PenomoranKodeAset $penomoran)
+    public function store(Request $request, PenomoranKodeAset $penomoran, AuditAset $audit)
     {
         // Hanya isian tervalidasi yang disimpan (kode dan QR ditentukan sistem)
         $dataValid = $request->validate($this->aturanAset(), $this->pesanAset());
 
         // Nomor dipesan dari penghitung per tahun dan aset disimpan dalam satu transaksi (SRS 22 K4):
         // baris penghitung terkunci sampai selesai, jadi dua penyimpanan bersamaan tidak bentrok.
-        DB::transaction(function () use ($dataValid, $penomoran) {
+        DB::transaction(function () use ($dataValid, $penomoran, $audit) {
             $kodeAset = $penomoran->berikutnya();
             $aset = Aset::create(array_merge($dataValid, ['kode_aset' => $kodeAset]));
 
@@ -220,6 +221,8 @@ class AsetController extends Controller
             $qrFileName = 'qr_codes/'.$kodeAset.'.svg';
             Storage::disk('public')->put($qrFileName, QrCode::size(300)->generate(route('aset.scan', $kodeAset)));
             $aset->update(['qr_code_path' => $qrFileName]);
+
+            $audit->tambah($aset);
         });
 
         return redirect()->route('admin.aset.index')->with('success', 'Aset baru berhasil dicatat dan QR Code telah diterbitkan!');
@@ -287,20 +290,24 @@ class AsetController extends Controller
     }
 
     // [ADMIN / GA] Memperbarui Data Aset
-    public function update(Request $request, $id)
+    public function update(Request $request, AuditAset $audit, $id)
     {
         $aset = Aset::findOrFail($id);
 
         // Hanya field yang divalidasi yang disimpan, agar kode_aset dan qr_code_path tidak bisa diubah lewat request
         $dataValid = $request->validate($this->aturanAset(), $this->pesanAset());
 
-        $aset->update($dataValid);
+        DB::transaction(function () use ($aset, $dataValid, $audit) {
+            $lama = $audit->keadaan($aset);
+            $aset->update($dataValid);
+            $audit->ubah($lama, $aset->refresh());
+        });
 
         return redirect($this->urlDaftar())->with('success', 'Data Aset berhasil diperbarui!');
     }
 
     // [ADMIN / GA] Menghapus Data Aset & File QR Code
-    public function destroy($id)
+    public function destroy(AuditAset $audit, $id)
     {
         $aset = Aset::findOrFail($id);
 
@@ -309,12 +316,15 @@ class AsetController extends Controller
             return redirect($this->urlDaftar())->with('error', "Aset {$aset->kode_aset} masih dipegang karyawan. Kembalikan aset ke gudang (kosongkan pemegang) sebelum menghapus.");
         }
 
-        // Hapus file SVG dari storage agar server tidak penuh
+        DB::transaction(function () use ($aset, $audit) {
+            $audit->hapus($aset);
+            $aset->delete();
+        });
+
+        // Berkas QR dihapus setelah transaksi berhasil, agar tidak hilang bila penghapusan gagal
         if ($aset->qr_code_path) {
             Storage::disk('public')->delete($aset->qr_code_path);
         }
-
-        $aset->delete();
 
         return redirect($this->urlDaftar())->with('success', 'Aset dan QR Code berhasil dihapus permanen!');
     }
