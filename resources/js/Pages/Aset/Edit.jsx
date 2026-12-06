@@ -2,8 +2,9 @@ import React from "react";
 import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout";
 import { Head, Link, useForm } from "@inertiajs/react";
 import InputRupiah from "@/Components/InputRupiah";
+import PilihPemegang from "@/Components/Aset/PilihPemegang";
 
-export default function Edit({ aset, karyawans, kembaliUrl }) {
+export default function Edit({ aset, karyawans, kembaliUrl, pemegangNonaktif = null }) {
     // 1. Inisialisasi useForm dengan data bawaan dari database
     const { data, setData, put, processing, errors } = useForm({
         nama_aset: aset.nama_aset || "",
@@ -133,9 +134,16 @@ export default function Edit({ aset, karyawans, kembaliUrl }) {
                                     </label>
                                     <select
                                         value={data.status}
-                                        onChange={(e) =>
-                                            setData("status", e.target.value)
-                                        }
+                                        onChange={(e) => {
+                                            const status = e.target.value;
+                                            // Tersedia = di gudang: pemegang dikosongkan (SRS 22 K2)
+                                            setData((d) => ({
+                                                ...d,
+                                                status,
+                                                penanggung_jawab_id:
+                                                    status === "Tersedia" ? "" : d.penanggung_jawab_id,
+                                            }));
+                                        }}
                                         className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 font-bold"
                                     >
                                         <option
@@ -163,37 +171,22 @@ export default function Edit({ aset, karyawans, kembaliUrl }) {
                                             Maintenance / Servis
                                         </option>
                                     </select>
+                                    {errors.status && (
+                                        <span className="text-red-500 text-xs">
+                                            {errors.status}
+                                        </span>
+                                    )}
                                 </div>
                             </div>
 
-                            {/* Penanggung Jawab */}
-                            <div className="border-t border-gray-200 pt-6">
-                                <label className="block text-sm font-bold text-gray-800 mb-2">
-                                    Ditugaskan Kepada / Pemegang Aset (Opsional)
-                                </label>
-                                <select
-                                    value={data.penanggung_jawab_id}
-                                    onChange={(e) =>
-                                        setData(
-                                            "penanggung_jawab_id",
-                                            e.target.value,
-                                        )
-                                    }
-                                    className="block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
-                                >
-                                    <option value="">
-                                        -- Tidak Ditugaskan Ke Siapapun --
-                                    </option>
-                                    {karyawans.map((k) => (
-                                        <option key={k.id} value={k.id}>
-                                            {k.nama_lengkap} (
-                                            {k.departemen?.nama_departemen ||
-                                                "N/A"}
-                                            )
-                                        </option>
-                                    ))}
-                                </select>
-                            </div>
+                            {/* Penanggung Jawab: mengikuti aturan status */}
+                            <PilihPemegang
+                                data={data}
+                                setData={setData}
+                                errors={errors}
+                                karyawans={karyawans}
+                                pemegangNonaktif={pemegangNonaktif}
+                            />
 
                             <div className="flex justify-end space-x-3 pt-6">
                                 <Link

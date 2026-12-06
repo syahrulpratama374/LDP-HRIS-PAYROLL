@@ -134,7 +134,8 @@ class AsetIndexTest extends KeuanganTestCase
             ->assertInertia(fn (Assert $page) => $page->where('kembaliUrl', fn ($url) => str_contains($url, 'kategori=Kendaraan')));
 
         $this->put(route('admin.aset.update', $aset), [
-            'nama_aset' => 'Mobil Operasional', 'kategori' => 'Kendaraan', 'status' => 'Dipakai',
+            // Dipakai wajib pemegang aktif sejak SRS 22 A2
+            'nama_aset' => 'Mobil Operasional', 'kategori' => 'Kendaraan', 'status' => 'Dipakai', 'penanggung_jawab_id' => $this->dudu,
         ])->assertRedirectContains('kategori=Kendaraan');
     }
 

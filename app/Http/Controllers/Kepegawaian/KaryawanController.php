@@ -21,6 +21,7 @@ use App\Services\Kepegawaian\DataSensitifKaryawan;
 use Carbon\Carbon;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -337,14 +338,16 @@ class KaryawanController extends Controller
             'alasan_non_aktif.required' => 'Alasan non-aktif wajib diisi saat menonaktifkan karyawan.',
         ]);
 
-        // GATEKEEPER EXIT CLEARANCE (Tetap dipertahankan)
+        // GATEKEEPER EXIT CLEARANCE: aset APA PUN atas nama karyawan (semua status) dan kasbon belum selesai
         if ($karyawan->status_aktif == true && $validated['status_aktif'] == false) {
-            $asetDitahan = Aset::where('penanggung_jawab_id', $id)->where('status', 'Dipakai')->count();
-            $hutangKasbon = PinjamanKaryawan::where('karyawan_id', $id)->whereIn('status', ['Pending', 'Menunggu Pencairan', 'Menunggu Approval Direktur', 'Berjalan'])->count();
+            $kodeAset = $this->kodeAsetDipegang($karyawan->id);
+            $hutangKasbon = $this->jumlahKasbonBelumSelesai($karyawan->id);
 
-            if ($asetDitahan > 0 || $hutangKasbon > 0) {
+            if ($kodeAset->isNotEmpty() || $hutangKasbon > 0) {
                 return back()->withErrors([
-                    'error' => "EXIT CLEARANCE DITOLAK: Karyawan ini tidak bisa dinon-aktifkan karena masih memegang {$asetDitahan} Aset Perusahaan dan memiliki {$hutangKasbon} tunggakan Kasbon. Lakukan serah terima aset dan pelunasan di Finance terlebih dahulu!",
+                    'error' => 'EXIT CLEARANCE DITOLAK: Karyawan ini tidak bisa dinonaktifkan karena '
+                        .$this->alasanTertahan($kodeAset, $hutangKasbon)
+                        .'. Lakukan serah terima aset dan pelunasan kasbon terlebih dahulu.',
                 ]);
             }
         }
@@ -492,18 +495,48 @@ class KaryawanController extends Controller
         }
     }
 
+    /**
+     * Kode aset yang masih tercatat atas nama karyawan, apa pun statusnya (SRS 22 K3). Dipakai gerbang
+     * nonaktif dan hapus karyawan agar aturannya satu.
+     *
+     * @return Collection<int, string>
+     */
+    private function kodeAsetDipegang(int $karyawanId): Collection
+    {
+        return Aset::where('penanggung_jawab_id', $karyawanId)->orderBy('kode_aset')->pluck('kode_aset');
+    }
+
+    private function jumlahKasbonBelumSelesai(int $karyawanId): int
+    {
+        return PinjamanKaryawan::where('karyawan_id', $karyawanId)
+            ->whereIn('status', ['Pending', 'Menunggu Pencairan', 'Menunggu Approval Direktur', 'Berjalan'])
+            ->count();
+    }
+
+    /** Kalimat alasan gerbang, mis. "masih memegang 2 aset (AST-2026-0001, AST-2026-0002) dan memiliki 1 kasbon yang belum selesai". */
+    private function alasanTertahan(Collection $kodeAset, int $hutangKasbon): string
+    {
+        $alasan = [];
+        if ($kodeAset->isNotEmpty()) {
+            $alasan[] = 'masih memegang '.$kodeAset->count().' aset ('.$kodeAset->implode(', ').')';
+        }
+        if ($hutangKasbon > 0) {
+            $alasan[] = "memiliki {$hutangKasbon} kasbon yang belum selesai";
+        }
+
+        return implode(' dan ', $alasan);
+    }
+
     public function destroy($id)
     {
         $karyawan = Karyawan::findOrFail($id);
 
-        $asetDitahan = Aset::where('penanggung_jawab_id', $id)->count();
-        $hutangKasbon = PinjamanKaryawan::where('karyawan_id', $id)
-            ->whereIn('status', ['Pending', 'Menunggu Pencairan', 'Menunggu Approval Direktur', 'Berjalan'])
-            ->count();
+        $kodeAset = $this->kodeAsetDipegang($karyawan->id);
+        $hutangKasbon = $this->jumlahKasbonBelumSelesai($karyawan->id);
 
-        if ($asetDitahan > 0 || $hutangKasbon > 0) {
+        if ($kodeAset->isNotEmpty() || $hutangKasbon > 0) {
             return back()->withErrors([
-                'error' => "PENGHAPUSAN DITOLAK: Karyawan ini masih terikat dengan {$asetDitahan} Aset Perusahaan dan {$hutangKasbon} tunggakan Kasbon.",
+                'error' => 'PENGHAPUSAN DITOLAK: Karyawan ini '.$this->alasanTertahan($kodeAset, $hutangKasbon).'.',
             ]);
         }
 

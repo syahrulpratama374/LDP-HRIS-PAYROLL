@@ -7,6 +7,7 @@ use App\Models\Karyawan;
 use App\Models\PengaturanSuratLayout;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use SimpleSoftwareIO\QrCode\Facades\QrCode;
 use Symfony\Component\HttpFoundation\Response;
@@ -124,26 +125,54 @@ class AsetController extends Controller
         ]);
     }
 
-    // [ADMIN / GA] Menyimpan Aset & Mencetak QR Code Otomatis
-    // [ADMIN / GA] Menyimpan Aset & Mencetak QR Code Otomatis
-    public function store(Request $request)
+    /**
+     * Aturan isian aset (tambah dan ubah). Status dan pemegang harus konsisten (SRS 22 K2):
+     * Tersedia = di gudang tanpa pemegang, Dipakai wajib pemegang, Rusak/Maintenance bebas;
+     * pemegang selalu karyawan aktif yang tidak terhapus.
+     *
+     * @return array<string, mixed>
+     */
+    private function aturanAset(): array
     {
-        $request->validate([
+        return [
             'nama_aset' => 'required|string|max:150',
-            'kategori' => 'required|in:Elektronik,Kendaraan,Furniture,Lisensi',
+            'kategori' => ['required', Rule::in(self::KATEGORI)],
             'tgl_beli' => 'nullable|date',
             'harga_beli' => 'nullable|numeric|min:0',
             'tgl_expired_pajak' => 'nullable|date',
-            'penanggung_jawab_id' => 'nullable|exists:karyawans,id',
-            'status' => 'required|in:Tersedia,Dipakai,Rusak,Maintenance',
-        ]);
+            'status' => ['required', Rule::in(self::STATUS)],
+            'penanggung_jawab_id' => [
+                'nullable', 'integer',
+                'required_if:status,Dipakai',
+                'prohibited_if:status,Tersedia',
+                Rule::exists('karyawans', 'id')->where('status_aktif', true)->whereNull('deleted_at'),
+            ],
+        ];
+    }
+
+    /** @return array<string, string> */
+    private function pesanAset(): array
+    {
+        return [
+            'penanggung_jawab_id.required_if' => 'Aset berstatus Dipakai wajib punya pemegang.',
+            'penanggung_jawab_id.prohibited_if' => 'Aset berstatus Tersedia berada di gudang dan tidak boleh punya pemegang.',
+            'penanggung_jawab_id.exists' => 'Pemegang aset harus karyawan aktif.',
+            'penanggung_jawab_id.integer' => 'Pemegang aset harus karyawan aktif.',
+        ];
+    }
+
+    // [ADMIN / GA] Menyimpan Aset & Mencetak QR Code Otomatis
+    public function store(Request $request)
+    {
+        // Hanya isian tervalidasi yang disimpan (kode dan QR ditentukan sistem)
+        $dataValid = $request->validate($this->aturanAset(), $this->pesanAset());
 
         $tahun = date('Y');
         $lastAset = Aset::whereYear('created_at', $tahun)->latest('id')->first();
         $urutan = $lastAset ? ($lastAset->id + 1) : 1;
         $kodeAset = 'AST-'.$tahun.'-'.str_pad($urutan, 4, '0', STR_PAD_LEFT);
 
-        $aset = Aset::create(array_merge($request->all(), [
+        $aset = Aset::create(array_merge($dataValid, [
             'kode_aset' => $kodeAset,
         ]));
 
@@ -206,10 +235,20 @@ class AsetController extends Controller
         $aset = Aset::findOrFail($id);
         $karyawans = Karyawan::with('departemen')->where('status_aktif', true)->get();
 
+        // Pemegang lama yang sudah nonaktif/terhapus tidak ada di daftar; dikirim terpisah agar form
+        // menampilkannya sebagai "nonaktif, harus diganti" alih-alih diam-diam tampil "tidak ditugaskan".
+        $pemegang = $aset->penanggung_jawab_id
+            ? Karyawan::withTrashed()->find($aset->penanggung_jawab_id, ['id', 'nama_lengkap', 'status_aktif', 'deleted_at'])
+            : null;
+        $pemegangNonaktif = $pemegang && (! $pemegang->status_aktif || $pemegang->trashed())
+            ? ['id' => $pemegang->id, 'nama_lengkap' => $pemegang->nama_lengkap]
+            : null;
+
         return Inertia::render('Aset/Edit', [
             'aset' => $aset,
             'karyawans' => $karyawans,
             'kembaliUrl' => $this->urlDaftar(),
+            'pemegangNonaktif' => $pemegangNonaktif,
         ]);
     }
 
@@ -219,15 +258,7 @@ class AsetController extends Controller
         $aset = Aset::findOrFail($id);
 
         // Hanya field yang divalidasi yang disimpan, agar kode_aset dan qr_code_path tidak bisa diubah lewat request
-        $dataValid = $request->validate([
-            'nama_aset' => 'required|string|max:150',
-            'kategori' => 'required|in:Elektronik,Kendaraan,Furniture,Lisensi',
-            'tgl_beli' => 'nullable|date',
-            'harga_beli' => 'nullable|numeric|min:0',
-            'tgl_expired_pajak' => 'nullable|date',
-            'penanggung_jawab_id' => 'nullable|exists:karyawans,id',
-            'status' => 'required|in:Tersedia,Dipakai,Rusak,Maintenance',
-        ]);
+        $dataValid = $request->validate($this->aturanAset(), $this->pesanAset());
 
         $aset->update($dataValid);
 
