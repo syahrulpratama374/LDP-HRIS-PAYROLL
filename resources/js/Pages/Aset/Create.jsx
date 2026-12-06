@@ -15,6 +15,9 @@ export default function Create({ karyawans, kembaliUrl }) {
         status: "Tersedia",
     });
 
+    // Tanggal lokal YYYY-MM-DD: tanggal beli tidak boleh di masa depan (server juga memeriksa)
+    const hariIni = new Date().toLocaleDateString("en-CA");
+
     const submit = (e) => {
         e.preventDefault();
         post(route("admin.aset.store"));
@@ -97,17 +100,28 @@ export default function Create({ karyawans, kembaliUrl }) {
                                     <input
                                         type="date"
                                         value={data.tgl_beli}
+                                        max={hariIni}
                                         onChange={(e) =>
                                             setData("tgl_beli", e.target.value)
                                         }
                                         className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
                                     />
+                                    {errors.tgl_beli && (
+                                        <span className="text-red-500 text-xs">
+                                            {errors.tgl_beli}
+                                        </span>
+                                    )}
                                 </div>
                                 <div>
                                     <label className="block text-sm font-medium text-gray-700">
                                         Harga Beli Rp (Opsional)
                                     </label>
                                     <InputRupiah value={data.harga_beli} onChange={(v) => setData("harga_beli", v)} wrapperClassName="mt-1" placeholder="Contoh: 15.000.000" />
+                                    {errors.harga_beli && (
+                                        <span className="text-red-500 text-xs">
+                                            {errors.harga_beli}
+                                        </span>
+                                    )}
                                 </div>
 
                                 {/* Baris 3 */}
@@ -119,6 +133,7 @@ export default function Create({ karyawans, kembaliUrl }) {
                                     <input
                                         type="date"
                                         value={data.tgl_expired_pajak}
+                                        min={data.tgl_beli || undefined}
                                         onChange={(e) =>
                                             setData(
                                                 "tgl_expired_pajak",
@@ -127,6 +142,11 @@ export default function Create({ karyawans, kembaliUrl }) {
                                         }
                                         className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
                                     />
+                                    {errors.tgl_expired_pajak && (
+                                        <span className="text-red-500 text-xs">
+                                            {errors.tgl_expired_pajak}
+                                        </span>
+                                    )}
                                     <span className="text-xs text-gray-500">
                                         Abaikan jika bukan kendaraan/lisensi.
                                     </span>

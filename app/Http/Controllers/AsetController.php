@@ -5,7 +5,9 @@ namespace App\Http\Controllers;
 use App\Models\Aset;
 use App\Models\Karyawan;
 use App\Models\PengaturanSuratLayout;
+use App\Services\Aset\PenomoranKodeAset;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
@@ -16,6 +18,9 @@ class AsetController extends Controller
 {
     /** Kunci session untuk URL daftar aset terakhir (dengan filter). */
     private const SESSION_URL_DAFTAR = 'aset.index_url';
+
+    /** Batas wajar harga beli (rupiah bulat); kolom DB menampung lebih besar, tetapi di atas ini hampir pasti salah ketik. */
+    public const HARGA_MAKS = 10_000_000_000;
 
     /** Kolom yang boleh dipakai untuk sorting (nama param => kolom DB). */
     private const KOLOM_SORT = [
@@ -137,9 +142,10 @@ class AsetController extends Controller
         return [
             'nama_aset' => 'required|string|max:150',
             'kategori' => ['required', Rule::in(self::KATEGORI)],
-            'tgl_beli' => 'nullable|date',
-            'harga_beli' => 'nullable|numeric|min:0',
-            'tgl_expired_pajak' => 'nullable|date',
+            'tgl_beli' => 'nullable|date|before_or_equal:today',
+            // Rupiah bulat; "14500000.00" (nilai dari DB di form edit) tetap diterima
+            'harga_beli' => ['nullable', 'regex:/^\d+(\.0{1,2})?$/', 'numeric', 'min:0', 'max:'.self::HARGA_MAKS],
+            'tgl_expired_pajak' => ['nullable', 'date', Rule::when(fn ($input) => filled($input['tgl_beli'] ?? null), 'after_or_equal:tgl_beli')],
             'status' => ['required', Rule::in(self::STATUS)],
             'penanggung_jawab_id' => [
                 'nullable', 'integer',
@@ -158,34 +164,31 @@ class AsetController extends Controller
             'penanggung_jawab_id.prohibited_if' => 'Aset berstatus Tersedia berada di gudang dan tidak boleh punya pemegang.',
             'penanggung_jawab_id.exists' => 'Pemegang aset harus karyawan aktif.',
             'penanggung_jawab_id.integer' => 'Pemegang aset harus karyawan aktif.',
+            'harga_beli.regex' => 'Harga beli harus bilangan bulat rupiah (tanpa sen).',
+            'harga_beli.min' => 'Harga beli tidak boleh negatif.',
+            'harga_beli.max' => 'Harga beli maksimal Rp10.000.000.000.',
+            'tgl_beli.before_or_equal' => 'Tanggal pembelian tidak boleh di masa depan.',
+            'tgl_expired_pajak.after_or_equal' => 'Tanggal jatuh tempo pajak tidak boleh sebelum tanggal pembelian.',
         ];
     }
 
     // [ADMIN / GA] Menyimpan Aset & Mencetak QR Code Otomatis
-    public function store(Request $request)
+    public function store(Request $request, PenomoranKodeAset $penomoran)
     {
         // Hanya isian tervalidasi yang disimpan (kode dan QR ditentukan sistem)
         $dataValid = $request->validate($this->aturanAset(), $this->pesanAset());
 
-        $tahun = date('Y');
-        $lastAset = Aset::whereYear('created_at', $tahun)->latest('id')->first();
-        $urutan = $lastAset ? ($lastAset->id + 1) : 1;
-        $kodeAset = 'AST-'.$tahun.'-'.str_pad($urutan, 4, '0', STR_PAD_LEFT);
+        // Nomor dipesan dari penghitung per tahun dan aset disimpan dalam satu transaksi (SRS 22 K4):
+        // baris penghitung terkunci sampai selesai, jadi dua penyimpanan bersamaan tidak bentrok.
+        DB::transaction(function () use ($dataValid, $penomoran) {
+            $kodeAset = $penomoran->berikutnya();
+            $aset = Aset::create(array_merge($dataValid, ['kode_aset' => $kodeAset]));
 
-        $aset = Aset::create(array_merge($dataValid, [
-            'kode_aset' => $kodeAset,
-        ]));
-
-        // --- PERUBAHAN DI SINI: MENCETAK LINK URL BUKAN TEKS MENTAH ---
-        // Kita mencetak URL route 'aset.scan' ke dalam QR Code
-        $qrContent = route('aset.scan', $kodeAset);
-
-        $qrFileName = 'qr_codes/'.$kodeAset.'.svg';
-
-        $qrImage = QrCode::size(300)->generate($qrContent);
-        Storage::disk('public')->put($qrFileName, $qrImage);
-
-        $aset->update(['qr_code_path' => $qrFileName]);
+            // QR berisi URL halaman scan publik
+            $qrFileName = 'qr_codes/'.$kodeAset.'.svg';
+            Storage::disk('public')->put($qrFileName, QrCode::size(300)->generate(route('aset.scan', $kodeAset)));
+            $aset->update(['qr_code_path' => $qrFileName]);
+        });
 
         return redirect()->route('admin.aset.index')->with('success', 'Aset baru berhasil dicatat dan QR Code telah diterbitkan!');
     }
@@ -269,6 +272,11 @@ class AsetController extends Controller
     public function destroy($id)
     {
         $aset = Aset::findOrFail($id);
+
+        // Aset yang masih dipegang karyawan harus dikembalikan dulu (SRS 22 K4); kodenya tidak dipakai ulang
+        if ($aset->penanggung_jawab_id !== null) {
+            return redirect($this->urlDaftar())->with('error', "Aset {$aset->kode_aset} masih dipegang karyawan. Kembalikan aset ke gudang (kosongkan pemegang) sebelum menghapus.");
+        }
 
         // Hapus file SVG dari storage agar server tidak penuh
         if ($aset->qr_code_path) {

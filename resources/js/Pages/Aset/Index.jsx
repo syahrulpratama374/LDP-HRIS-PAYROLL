@@ -287,7 +287,9 @@ export default function Index({
                                                     <button
                                                         type="button"
                                                         onClick={() => setAkanDihapus(aset)}
-                                                        className="bg-red-100 hover:bg-red-200 text-red-700 px-3 py-1.5 rounded-md text-xs font-bold transition inline-block"
+                                                        disabled={!!aset.penanggung_jawab_id}
+                                                        title={aset.penanggung_jawab_id ? "Kembalikan aset ke gudang (kosongkan pemegang) sebelum menghapus." : undefined}
+                                                        className="bg-red-100 hover:bg-red-200 text-red-700 px-3 py-1.5 rounded-md text-xs font-bold transition inline-block disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-red-100"
                                                     >
                                                         Hapus
                                                     </button>
