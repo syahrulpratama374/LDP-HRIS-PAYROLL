@@ -295,7 +295,7 @@ Route::middleware(['auth', 'verified', 'dynamic.role'])->group(function () {
     });
 
     // --- BROADCAST & PENGUMUMAN ---
-    Route::resource('/pengumuman', PengumumanController::class)->except(['show', 'edit', 'update']);
+    Route::resource('/pengumuman', PengumumanController::class)->except(['show']);
 
 }); // <-- Kurung penutup untuk grup utama middleware dynamic.role
 

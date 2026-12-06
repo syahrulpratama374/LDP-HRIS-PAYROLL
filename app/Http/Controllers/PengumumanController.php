@@ -4,99 +4,152 @@ namespace App\Http\Controllers;
 
 use App\Models\Departemen;
 use App\Models\Pengumuman;
-use Carbon\Carbon;
+use App\Models\User;
+use App\Services\AuditPengumuman;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
+use Inertia\Response;
 
+/**
+ * Broadcast Internal (SRS 22 A7): pengumuman Global atau satu departemen, edit dan cabut hanya oleh pembuat
+ * dan Admin, cabut = nonaktif (riwayat tetap), Audit Trail modul "Broadcast Internal".
+ */
 class PengumumanController extends Controller
 {
-    // [ADMIN / DIREKTUR / HC] Menampilkan daftar pengumuman yang pernah dibuat
-    public function index()
+    /** Role yang melihat semua pengumuman aktif di dashboard, apa pun sasarannya. */
+    public const ROLE_LIHAT_SEMUA = [1, 3];
+
+    public const PANJANG_MAKS_JUDUL = 150;
+
+    public const PANJANG_MAKS_ISI = 5000;
+
+    public function index(Request $request): Response
     {
-        // Props hanya kolom yang ditampilkan (SRS 22 T10): tanpa data akun pembuat
-        $pengumumans = Pengumuman::orderBy('created_at', 'desc')
-            ->get(['id', 'judul', 'tipe_banner', 'target_audiens', 'tgl_mulai', 'tgl_selesai'])
-            ->map(fn (Pengumuman $p) => $p->only(['id', 'judul', 'tipe_banner', 'target_audiens', 'tgl_mulai', 'tgl_selesai']));
+        $user = $request->user();
+        $labelDepartemen = $this->labelDepartemen();
+
+        // Props hanya kolom yang ditampilkan (SRS 22 T10); status tayang dihitung server per tanggal Jakarta
+        $pengumumans = Pengumuman::with('pembuat:id,name')
+            ->orderBy('created_at', 'desc')->orderBy('id', 'desc')
+            ->get()
+            ->map(fn (Pengumuman $p) => [
+                'id' => $p->id,
+                'judul' => $p->judul,
+                'tipe_banner' => $p->tipe_banner,
+                'sasaran' => $this->labelSasaran($p->target_audiens, $labelDepartemen),
+                'tgl_mulai' => $p->tgl_mulai,
+                'tgl_selesai' => $p->tgl_selesai,
+                'status_tayang' => $p->statusTayang(),
+                'pembuat' => $p->namaPembuatTampil(),
+                'otomatis' => $p->otomatis(),
+                'bisa_ubah' => $p->bolehDiubahOleh($user),
+                'bisa_cabut' => $p->bolehDicabutOleh($user),
+            ]);
 
         return Inertia::render('Pengumuman/Index', [
             'pengumumans' => $pengumumans,
         ]);
     }
 
-    // [ADMIN / DIREKTUR / HC] Menampilkan form pembuatan pengumuman
-    public function create()
+    public function create(): Response
     {
-        // Ambil data departemen untuk opsi target spesifik
-        $departemens = Departemen::orderBy('nama_departemen')->get(['id', 'nama_departemen'])
-            ->map(fn (Departemen $d) => $d->only(['id', 'nama_departemen']));
-
         return Inertia::render('Pengumuman/Create', [
-            'departemens' => $departemens,
+            'departemens' => $this->pilihanDepartemen(),
+            'batas' => ['judul' => self::PANJANG_MAKS_JUDUL, 'isi' => self::PANJANG_MAKS_ISI],
         ]);
     }
 
-    // [ADMIN / DIREKTUR / HC] Menyimpan pengumuman (Broadcast)
-    public function store(Request $request)
+    public function store(Request $request, AuditPengumuman $audit): RedirectResponse
     {
-        $request->validate([
-            'judul' => 'required|string|max:255',
-            'konten' => 'required|string',
-            'target_audiens' => 'required|string',
-            'tgl_mulai' => 'required|date',
-            'tgl_selesai' => 'required|date|after_or_equal:tgl_mulai',
-            'tipe_banner' => ['required', Rule::in(Pengumuman::TIPE)],
-        ]);
+        $data = $request->validate($this->aturan(), $this->pesan());
 
-        Pengumuman::create([
-            'judul' => $request->judul,
-            'konten' => $request->konten,
-            'pembuat_id' => Auth::id(),
-            'target_audiens' => $request->target_audiens,
-            'tgl_mulai' => $request->tgl_mulai,
-            'tgl_selesai' => $request->tgl_selesai,
-            'tipe_banner' => $request->tipe_banner,
-            'is_aktif' => true,
-        ]);
+        DB::transaction(function () use ($data, $audit) {
+            $pengumuman = Pengumuman::create($data + [
+                'pembuat_id' => Auth::id(),
+                'sumber' => Pengumuman::SUMBER_MANUAL,
+                'is_aktif' => true,
+            ]);
+            $audit->buat($pengumuman);
+        });
 
         return redirect()->route('pengumuman.index')->with('success', 'Pengumuman berhasil disiarkan.');
     }
 
-    // [ADMIN / DIREKTUR / HC] Mematikan / Menghapus pengumuman secara paksa
-    public function destroy($id)
+    public function edit(Request $request, Pengumuman $pengumuman): Response|RedirectResponse
     {
-        $pengumuman = Pengumuman::findOrFail($id);
-        $pengumuman->delete();
+        if ($tolak = $this->tolakKelola($request->user(), $pengumuman)) {
+            return $tolak;
+        }
+
+        return Inertia::render('Pengumuman/Edit', [
+            'pengumuman' => $pengumuman->only(['id', 'judul', 'konten', 'target_audiens', 'tgl_mulai', 'tgl_selesai', 'tipe_banner']),
+            'departemens' => $this->pilihanDepartemen(),
+            'batas' => ['judul' => self::PANJANG_MAKS_JUDUL, 'isi' => self::PANJANG_MAKS_ISI],
+        ]);
+    }
+
+    public function update(Request $request, Pengumuman $pengumuman, AuditPengumuman $audit): RedirectResponse
+    {
+        if ($tolak = $this->tolakKelola($request->user(), $pengumuman)) {
+            return $tolak;
+        }
+
+        $data = $request->validate($this->aturan(), $this->pesan());
+
+        DB::transaction(function () use ($pengumuman, $data, $audit) {
+            $lama = $audit->keadaan($pengumuman);
+            $pengumuman->update($data);
+            $audit->ubah($lama, $pengumuman->refresh());
+        });
+
+        return redirect()->route('pengumuman.index')->with('success', 'Pengumuman berhasil diperbarui.');
+    }
+
+    /** Cabut = nonaktifkan (bukan hapus): pengumuman hilang dari dashboard, riwayatnya tetap. */
+    public function destroy(Request $request, Pengumuman $pengumuman, AuditPengumuman $audit): RedirectResponse
+    {
+        if ($tolak = $this->tolakKelola($request->user(), $pengumuman, cabut: true)) {
+            return $tolak;
+        }
+
+        DB::transaction(function () use ($pengumuman, $audit) {
+            $pengumuman->update(['is_aktif' => false]);
+            $audit->cabut($pengumuman);
+        });
 
         return redirect()->back()->with('success', 'Pengumuman berhasil dicabut.');
     }
 
-    // =========================================================================
-    // FUNGSI INI AKAN DIPANGGIL OLEH DASHBOARD CONTROLLER UNTUK MENAMPILKAN BANNER
-    // =========================================================================
-    public static function getPengumumanAktif($departemenId = null)
+    /**
+     * Pengumuman aktif untuk dashboard. Admin dan HC ($lihatSemua) melihat semua sasaran; lainnya Global +
+     * departemennya sendiri (tanpa departemen: Global saja). Urutan: tipe (Penting paling atas), hari dibuat
+     * terbaru, tanggal selesai terdekat, lalu terbaru. Dashboard eksekutif mengambil 4 teratas.
+     *
+     * @return Collection<int, array<string, mixed>>
+     */
+    public static function getPengumumanAktif($departemenId = null, bool $lihatSemua = false): Collection
     {
-        $hariIni = Carbon::today('Asia/Jakarta')->toDateString();
+        $hariIni = now()->toDateString();
 
         $query = Pengumuman::where('is_aktif', true)
             ->where('tgl_mulai', '<=', $hariIni)
             ->where('tgl_selesai', '>=', $hariIni);
 
-        // Filter Target: Ambil yang Global ATAU yang sesuai dengan Departemen user
-        if ($departemenId) {
+        if (! $lihatSemua) {
             $query->where(function ($q) use ($departemenId) {
-                $q->where('target_audiens', 'Global')
-                    ->orWhere('target_audiens', (string) $departemenId);
+                $q->where('target_audiens', Pengumuman::SASARAN_GLOBAL);
+                if ($departemenId) {
+                    $q->orWhere('target_audiens', (string) $departemenId);
+                }
             });
-        } else {
-            $query->where('target_audiens', 'Global');
         }
 
-        // Hanya kolom yang ditampilkan di papan pengumuman dashboard + nama pembuat (SRS 22 T10)
-        // Urutan tampil (K6): tipe (Penting paling atas), lalu hari dibuat terbaru, lalu yang berakhir paling dekat
-        // (beberapa pengingat dari satu jalan perintah harian: jatuh tempo terdekat di atas), lalu terbaru.
-        // Dashboard eksekutif mengambil 4 teratas; dashboard Supervisor/Karyawan mempertahankan urutan ini.
         $kunci = fn (Pengumuman $p) => [Pengumuman::peringkatTipe($p->tipe_banner), $p->created_at?->toDateString(), (string) $p->tgl_selesai, $p->created_at, $p->id];
 
         return $query->with('pembuat:id,name')->get()
@@ -115,7 +168,91 @@ class PengumumanController extends Controller
                 'tgl_mulai' => $p->tgl_mulai,
                 'tgl_selesai' => $p->tgl_selesai,
                 'created_at' => $p->created_at?->toISOString(),
-                'pembuat' => ['name' => $p->pembuat?->name],
+                'pembuat' => ['name' => $p->namaPembuatTampil()],
             ]);
+    }
+
+    /** Apakah role user melihat semua pengumuman aktif di dashboard (Admin, HC). */
+    public static function lihatSemua(?User $user): bool
+    {
+        return $user !== null && in_array((int) $user->role_id, self::ROLE_LIHAT_SEMUA, true);
+    }
+
+    /**
+     * 403 bila tidak berhak (ubah: pembuat/Admin; cabut: juga role HC untuk pengingat aset); pesan bila sudah
+     * dicabut. Null = boleh.
+     */
+    private function tolakKelola(User $user, Pengumuman $pengumuman, bool $cabut = false): ?RedirectResponse
+    {
+        $berhak = (int) $user->role_id === 1 || (int) $pengumuman->pembuat_id === (int) $user->id
+            || ($cabut && $pengumuman->sumber === Pengumuman::SUMBER_PENGINGAT_ASET
+                && in_array((int) $user->role_id, Pengumuman::ROLE_CABUT_OTOMATIS, true));
+        if (! $berhak) {
+            abort(403, $cabut
+                ? 'Pengumuman hanya dapat dicabut oleh pembuatnya dan Admin (pengingat aset: juga HC).'
+                : 'Pengumuman hanya dapat diubah oleh pembuatnya dan Admin.');
+        }
+
+        if (! $pengumuman->is_aktif) {
+            return redirect()->route('pengumuman.index')->with('error', 'Pengumuman ini sudah dicabut dan tidak dapat diubah lagi.');
+        }
+
+        return null;
+    }
+
+    /** @return array<string, mixed> */
+    private function aturan(): array
+    {
+        return [
+            'judul' => 'required|string|max:'.self::PANJANG_MAKS_JUDUL,
+            'konten' => 'required|string|max:'.self::PANJANG_MAKS_ISI,
+            // Sasaran: "Global" atau id departemen yang ada
+            'target_audiens' => ['required', 'string', function (string $atribut, mixed $nilai, \Closure $gagal) {
+                $sah = $nilai === Pengumuman::SASARAN_GLOBAL
+                    || (ctype_digit((string) $nilai) && Departemen::whereKey((int) $nilai)->exists());
+                if (! $sah) {
+                    $gagal('Sasaran harus Global atau departemen yang terdaftar.');
+                }
+            }],
+            'tgl_mulai' => 'required|date',
+            'tgl_selesai' => 'required|date|after_or_equal:tgl_mulai',
+            'tipe_banner' => ['required', Rule::in(Pengumuman::TIPE)],
+        ];
+    }
+
+    /** @return array<string, string> */
+    private function pesan(): array
+    {
+        return [
+            'judul.max' => 'Judul maksimal '.self::PANJANG_MAKS_JUDUL.' karakter.',
+            'konten.max' => 'Isi pengumuman maksimal '.number_format(self::PANJANG_MAKS_ISI, 0, ',', '.').' karakter.',
+            'tgl_selesai.after_or_equal' => 'Tanggal selesai tidak boleh sebelum tanggal mulai.',
+        ];
+    }
+
+    /** @return list<array{id: int, kode_departemen: string, nama_departemen: string}> */
+    private function pilihanDepartemen(): array
+    {
+        return Departemen::orderBy('nama_departemen')->get(['id', 'kode_departemen', 'nama_departemen'])
+            ->map(fn (Departemen $d) => $d->only(['id', 'kode_departemen', 'nama_departemen']))->all();
+    }
+
+    /** @return array<int, string> id => "HC – Human Capital" */
+    private function labelDepartemen(): array
+    {
+        /** @var EloquentCollection<int, Departemen> $departemen */
+        $departemen = Departemen::query()->get(['id', 'kode_departemen', 'nama_departemen']);
+
+        return $departemen->mapWithKeys(fn (Departemen $d) => [$d->id => "{$d->kode_departemen} – {$d->nama_departemen}"])->all();
+    }
+
+    /** @param  array<int, string>  $labelDepartemen */
+    private function labelSasaran(?string $sasaran, array $labelDepartemen): string
+    {
+        if ($sasaran === Pengumuman::SASARAN_GLOBAL) {
+            return 'Global (semua karyawan)';
+        }
+
+        return $labelDepartemen[(int) $sasaran] ?? "Departemen tidak ditemukan (#{$sasaran})";
     }
 }

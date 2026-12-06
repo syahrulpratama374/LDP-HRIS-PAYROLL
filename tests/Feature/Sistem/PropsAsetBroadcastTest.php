@@ -86,10 +86,12 @@ class PropsAsetBroadcastTest extends KeuanganTestCase
     public function test_daftar_dan_form_broadcast_tanpa_data_akun_pembuat(): void
     {
         $daftar = $this->props($this->actingAs($this->admin)->get(route('pengumuman.index')));
-        $this->assertSame(['id', 'judul', 'target_audiens', 'tgl_mulai', 'tgl_selesai', 'tipe_banner'], $this->kunci($daftar['pengumumans'][0]));
+        // A7: sasaran berupa label, status tayang, nama pembuat tampil, penanda otomatis dan hak kelola (tanpa email/username)
+        $this->assertSame(['bisa_cabut', 'bisa_ubah', 'id', 'judul', 'otomatis', 'pembuat', 'sasaran', 'status_tayang', 'tgl_mulai', 'tgl_selesai', 'tipe_banner'], $this->kunci($daftar['pengumumans'][0]));
+        $this->assertSame('Direktur Uji', $daftar['pengumumans'][0]['pembuat']);
 
         $form = $this->props($this->actingAs($this->admin)->get(route('pengumuman.create')));
-        $this->assertSame([['id' => 1, 'nama_departemen' => 'Human Capital']], $form['departemens']);
+        $this->assertSame([['id' => 1, 'kode_departemen' => 'HC', 'nama_departemen' => 'Human Capital']], $form['departemens']);
     }
 
     public function test_papan_pengumuman_dashboard_hanya_kolom_yang_ditampilkan(): void

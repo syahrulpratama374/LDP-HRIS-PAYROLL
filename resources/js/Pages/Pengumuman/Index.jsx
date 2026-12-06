@@ -8,7 +8,7 @@ export default function Index({ pengumumans }) {
     const handleDelete = (id) => {
         if (
             confirm(
-                "Cabut dan hapus pengumuman ini secara permanen dari dasbor karyawan?",
+                "Cabut pengumuman ini? Pengumuman tidak lagi tampil di dashboard karyawan (riwayatnya tetap tersimpan).",
             )
         ) {
             router.delete(route("pengumuman.destroy", id), {
@@ -17,29 +17,12 @@ export default function Index({ pengumumans }) {
         }
     };
 
-    const checkStatus = (tglMulai, tglSelesai) => {
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-        const start = new Date(tglMulai);
-        const end = new Date(tglSelesai);
-
-        if (today >= start && today <= end)
-            return (
-                <span className="bg-green-100 text-green-800 text-xs font-bold px-2 py-1 rounded">
-                    MENGUDARA
-                </span>
-            );
-        if (today < start)
-            return (
-                <span className="bg-yellow-100 text-yellow-800 text-xs font-bold px-2 py-1 rounded">
-                    TERJADWAL
-                </span>
-            );
-        return (
-            <span className="bg-gray-200 text-gray-600 text-xs font-bold px-2 py-1 rounded">
-                KEDALUWARSA
-            </span>
-        );
+    // Status tayang dihitung server per tanggal Asia/Jakarta (hari terakhir masih tayang)
+    const GAYA_STATUS = {
+        Tayang: "bg-green-100 text-green-800",
+        Terjadwal: "bg-yellow-100 text-yellow-800",
+        Berakhir: "bg-gray-200 text-gray-600",
+        Dicabut: "bg-red-100 text-red-700",
     };
 
     return (
@@ -57,6 +40,11 @@ export default function Index({ pengumumans }) {
                     {flash?.success && (
                         <div className="bg-green-100 border border-green-400 text-green-700 px-4 py-3 rounded relative shadow-sm">
                             {flash.success}
+                        </div>
+                    )}
+                    {flash?.error && (
+                        <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded relative shadow-sm">
+                            {flash.error}
                         </div>
                     )}
 
@@ -111,6 +99,12 @@ export default function Index({ pengumumans }) {
                                                     <div className="font-bold text-gray-900">
                                                         {p.judul}
                                                     </div>
+                                                    <div className="text-xs text-gray-500 mt-0.5">
+                                                        Oleh{" "}
+                                                        <span className={p.otomatis ? "font-semibold text-indigo-700" : "font-semibold text-gray-700"}>
+                                                            {p.pembuat || "-"}
+                                                        </span>
+                                                    </div>
                                                     <div
                                                         className={`text-xs font-semibold mt-1 
                                                         ${{ Penting: "text-red-600", Peringatan: "text-orange-600", Info: "text-blue-600", Sukses: "text-green-600" }[p.tipe_banner] || "text-gray-600"}`}
@@ -119,10 +113,7 @@ export default function Index({ pengumumans }) {
                                                     </div>
                                                 </td>
                                                 <td className="px-6 py-4 text-sm text-gray-700 font-semibold">
-                                                    {p.target_audiens ===
-                                                    "Global"
-                                                        ? "🌎 Global"
-                                                        : `🏢 Dept ID: ${p.target_audiens}`}
+                                                    {p.sasaran}
                                                 </td>
                                                 <td className="px-6 py-4 text-sm text-gray-600">
                                                     {new Date(
@@ -138,20 +129,35 @@ export default function Index({ pengumumans }) {
                                                     )}
                                                 </td>
                                                 <td className="px-6 py-4 text-center">
-                                                    {checkStatus(
-                                                        p.tgl_mulai,
-                                                        p.tgl_selesai,
-                                                    )}
+                                                    <span className={`text-xs font-bold px-2 py-1 rounded uppercase ${GAYA_STATUS[p.status_tayang] || "bg-gray-100 text-gray-600"}`}>
+                                                        {p.status_tayang}
+                                                    </span>
                                                 </td>
-                                                <td className="px-6 py-4 text-center">
-                                                    <button
-                                                        onClick={() =>
-                                                            handleDelete(p.id)
-                                                        }
-                                                        className="bg-red-100 hover:bg-red-200 text-red-700 text-xs font-bold py-1 px-3 rounded transition"
-                                                    >
-                                                        Cabut
-                                                    </button>
+                                                <td className="px-6 py-4 text-center whitespace-nowrap space-x-2">
+                                                    {p.bisa_ubah || p.bisa_cabut ? (
+                                                        <>
+                                                            {p.bisa_ubah && (
+                                                                <Link
+                                                                    href={route("pengumuman.edit", p.id)}
+                                                                    className="inline-block bg-gray-200 hover:bg-gray-300 text-gray-800 text-xs font-bold py-1 px-3 rounded transition"
+                                                                >
+                                                                    Edit
+                                                                </Link>
+                                                            )}
+                                                            {p.bisa_cabut && (
+                                                                <button
+                                                                    onClick={() => handleDelete(p.id)}
+                                                                    className="bg-red-100 hover:bg-red-200 text-red-700 text-xs font-bold py-1 px-3 rounded transition"
+                                                                >
+                                                                    Cabut
+                                                                </button>
+                                                            )}
+                                                        </>
+                                                    ) : (
+                                                        <span className="text-xs text-gray-400">
+                                                            {p.status_tayang === "Dicabut" ? "Sudah dicabut" : "Hanya pembuat / Admin"}
+                                                        </span>
+                                                    )}
                                                 </td>
                                             </tr>
                                         ))

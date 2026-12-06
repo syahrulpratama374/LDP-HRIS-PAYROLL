@@ -77,7 +77,7 @@ class DashboardController extends Controller
 
                 // Variabel Absensi Pribadi & Pengumuman
                 $deptId = $karyawan ? $karyawan->departemen_id : null;
-                $pengumumanAktif = PengumumanController::getPengumumanAktif($deptId);
+                $pengumumanAktif = PengumumanController::getPengumumanAktif($deptId, PengumumanController::lihatSemua($user));
 
                 $absensiHariIni = null;
                 $statistikBulanIni = ['hadir' => 0, 'terlambat' => 0, 'izin' => 0, 'alpha' => 0];
@@ -155,7 +155,7 @@ class DashboardController extends Controller
             case 6: // Karyawan
             default:
                 $deptId = $karyawan ? $karyawan->departemen_id : null;
-                $pengumumanAktif = PengumumanController::getPengumumanAktif($deptId);
+                $pengumumanAktif = PengumumanController::getPengumumanAktif($deptId, PengumumanController::lihatSemua($user));
 
                 $absensiHariIni = null;
                 $statistikBulanIni = [
@@ -365,7 +365,8 @@ class DashboardController extends Controller
         ];
 
         // --- H. PENGUMUMAN & AKSES CEPAT ---
-        $pengumuman = PengumumanController::getPengumumanAktif($karyawan?->departemen_id)->take(4)->values();
+        // Admin dan HC melihat semua pengumuman aktif apa pun sasarannya (SRS 22 A7)
+        $pengumuman = PengumumanController::getPengumumanAktif($karyawan?->departemen_id, PengumumanController::lihatSemua($user))->take(4)->values();
 
         $kandidatPintasan = [
             1 => ['karyawan.index', 'admin.role.index', 'admin.payroll.index', 'pengumuman.index', 'admin.audit.index', 'absensi.index'],

@@ -72,6 +72,8 @@ class PengingatPajakAset
                     'tgl_mulai' => $hariIni->toDateString(),
                     'tgl_selesai' => $jatuhTempo,
                     'tipe_banner' => Pengumuman::TIPE_PENTING,
+                    // Tampil "Sistem LDP HRIS (otomatis)"; pembuat_id tetap akun Admin (FK)
+                    'sumber' => Pengumuman::SUMBER_PENGINGAT_ASET,
                     'is_aktif' => true,
                 ]);
 
