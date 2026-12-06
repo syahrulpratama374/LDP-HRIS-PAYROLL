@@ -2,24 +2,25 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Pengumuman;
 use App\Models\Departemen;
-use Illuminate\Http\Request;
-use Inertia\Inertia;
-use Illuminate\Support\Facades\Auth;
+use App\Models\Pengumuman;
 use Carbon\Carbon;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Inertia\Inertia;
 
 class PengumumanController extends Controller
 {
     // [ADMIN / DIREKTUR / HC] Menampilkan daftar pengumuman yang pernah dibuat
     public function index()
     {
-        $pengumumans = Pengumuman::with('pembuat')
-            ->orderBy('created_at', 'desc')
-            ->get();
+        // Props hanya kolom yang ditampilkan (SRS 22 T10): tanpa data akun pembuat
+        $pengumumans = Pengumuman::orderBy('created_at', 'desc')
+            ->get(['id', 'judul', 'tipe_banner', 'target_audiens', 'tgl_mulai', 'tgl_selesai'])
+            ->map(fn (Pengumuman $p) => $p->only(['id', 'judul', 'tipe_banner', 'target_audiens', 'tgl_mulai', 'tgl_selesai']));
 
         return Inertia::render('Pengumuman/Index', [
-            'pengumumans' => $pengumumans
+            'pengumumans' => $pengumumans,
         ]);
     }
 
@@ -27,10 +28,11 @@ class PengumumanController extends Controller
     public function create()
     {
         // Ambil data departemen untuk opsi target spesifik
-        $departemens = Departemen::all();
-        
+        $departemens = Departemen::orderBy('nama_departemen')->get(['id', 'nama_departemen'])
+            ->map(fn (Departemen $d) => $d->only(['id', 'nama_departemen']));
+
         return Inertia::render('Pengumuman/Create', [
-            'departemens' => $departemens
+            'departemens' => $departemens,
         ]);
     }
 
@@ -82,14 +84,25 @@ class PengumumanController extends Controller
 
         // Filter Target: Ambil yang Global ATAU yang sesuai dengan Departemen user
         if ($departemenId) {
-            $query->where(function($q) use ($departemenId) {
+            $query->where(function ($q) use ($departemenId) {
                 $q->where('target_audiens', 'Global')
-                  ->orWhere('target_audiens', (string) $departemenId);
+                    ->orWhere('target_audiens', (string) $departemenId);
             });
         } else {
             $query->where('target_audiens', 'Global');
         }
 
-        return $query->orderBy('created_at', 'desc')->get();
+        // Hanya kolom yang ditampilkan di papan pengumuman dashboard + nama pembuat (SRS 22 T10)
+        return $query->with('pembuat:id,name')->orderBy('created_at', 'desc')->get()
+            ->map(fn (Pengumuman $p) => [
+                'id' => $p->id,
+                'judul' => $p->judul,
+                'konten' => $p->konten,
+                'tipe_banner' => $p->tipe_banner,
+                'tgl_mulai' => $p->tgl_mulai,
+                'tgl_selesai' => $p->tgl_selesai,
+                'created_at' => $p->created_at?->toISOString(),
+                'pembuat' => ['name' => $p->pembuat?->name],
+            ]);
     }
 }

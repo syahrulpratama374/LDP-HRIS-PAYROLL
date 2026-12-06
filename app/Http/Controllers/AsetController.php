@@ -50,7 +50,7 @@ class AsetController extends Controller
             ? (int) $request->query('per_page')
             : self::PILIHAN_PER_HALAMAN[0];
 
-        $asets = Aset::with('penanggungJawab.departemen')
+        $asets = Aset::with(['penanggungJawab:id,nama_lengkap,departemen_id', 'penanggungJawab.departemen:id,nama_departemen'])
             ->when($search !== '', function ($query) use ($search) {
                 // Escape wildcard LIKE agar input user diperlakukan sebagai teks biasa
                 $kata = '%'.addcslashes($search, '\\%_').'%';
@@ -71,7 +71,23 @@ class AsetController extends Controller
             ->when($sort === null, fn ($query) => $query->latest())
             ->orderBy('asets.id', $sort === null ? 'desc' : $dir)
             ->paginate($perPage)
-            ->withQueryString();
+            ->withQueryString()
+            // Props hanya kolom yang ditampilkan (SRS 22 T10): tanpa data pribadi pemegang
+            ->through(fn (Aset $a) => [
+                'id' => $a->id,
+                'kode_aset' => $a->kode_aset,
+                'nama_aset' => $a->nama_aset,
+                'kategori' => $a->kategori,
+                'harga_beli' => $a->harga_beli,
+                'tgl_expired_pajak' => $a->tgl_expired_pajak,
+                'status' => $a->status,
+                'qr_code_path' => $a->qr_code_path,
+                'penanggung_jawab_id' => $a->penanggung_jawab_id,
+                'penanggung_jawab' => $a->penanggungJawab ? [
+                    'nama_lengkap' => $a->penanggungJawab->nama_lengkap,
+                    'departemen' => $a->penanggungJawab->departemen ? ['nama_departemen' => $a->penanggungJawab->departemen->nama_departemen] : null,
+                ] : null,
+            ]);
 
         // Simpan URL daftar agar tombol "Batal" & redirect setelah update/hapus mempertahankan filter
         $request->session()->put(self::SESSION_URL_DAFTAR, $request->fullUrl());
@@ -119,13 +135,29 @@ class AsetController extends Controller
         return is_string($url) && ($url === $dasar || str_starts_with($url, $dasar.'?')) ? $url : $dasar;
     }
 
+    /**
+     * Daftar karyawan aktif untuk pilihan pemegang: hanya id, nama, dan nama departemen (SRS 22 T10).
+     *
+     * @return list<array{id: int, nama_lengkap: string, departemen: ?array{nama_departemen: string}}>
+     */
+    private function pilihanPemegang(): array
+    {
+        return Karyawan::with('departemen:id,nama_departemen')
+            ->where('status_aktif', true)
+            ->orderBy('nama_lengkap')
+            ->get(['id', 'nama_lengkap', 'departemen_id'])
+            ->map(fn (Karyawan $k) => [
+                'id' => $k->id,
+                'nama_lengkap' => $k->nama_lengkap,
+                'departemen' => $k->departemen ? ['nama_departemen' => $k->departemen->nama_departemen] : null,
+            ])->all();
+    }
+
     // [ADMIN / GA] Menampilkan Form Tambah Aset
     public function create()
     {
-        $karyawans = Karyawan::with('departemen')->where('status_aktif', true)->get();
-
         return Inertia::render('Aset/Create', [
-            'karyawans' => $karyawans,
+            'karyawans' => $this->pilihanPemegang(),
             'kembaliUrl' => $this->urlDaftar(),
         ]);
     }
@@ -236,7 +268,6 @@ class AsetController extends Controller
     public function edit($id)
     {
         $aset = Aset::findOrFail($id);
-        $karyawans = Karyawan::with('departemen')->where('status_aktif', true)->get();
 
         // Pemegang lama yang sudah nonaktif/terhapus tidak ada di daftar; dikirim terpisah agar form
         // menampilkannya sebagai "nonaktif, harus diganti" alih-alih diam-diam tampil "tidak ditugaskan".
@@ -248,8 +279,8 @@ class AsetController extends Controller
             : null;
 
         return Inertia::render('Aset/Edit', [
-            'aset' => $aset,
-            'karyawans' => $karyawans,
+            'aset' => $aset->only(['id', 'kode_aset', 'nama_aset', 'kategori', 'tgl_beli', 'harga_beli', 'tgl_expired_pajak', 'status', 'penanggung_jawab_id']),
+            'karyawans' => $this->pilihanPemegang(),
             'kembaliUrl' => $this->urlDaftar(),
             'pemegangNonaktif' => $pemegangNonaktif,
         ]);
