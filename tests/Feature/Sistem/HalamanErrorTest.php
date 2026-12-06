@@ -67,7 +67,8 @@ class HalamanErrorTest extends KeuanganTestCase
 
     public function test_404_dari_find_or_fail_tidak_membocorkan_pesan_exception(): void
     {
-        $this->get(route('aset.scan', 'KODE-TIDAK-ADA'))
+        // Rute publik yang masih memakai firstOrFail (scan aset kini punya halaman 404 sendiri, SRS 22 A1)
+        $this->get(route('verifikasi.spj', 'TOKEN-TIDAK-ADA'))
             ->assertNotFound()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Error')

@@ -4,10 +4,12 @@ namespace App\Http\Controllers;
 
 use App\Models\Aset;
 use App\Models\Karyawan;
+use App\Models\PengaturanSuratLayout;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use SimpleSoftwareIO\QrCode\Facades\QrCode;
+use Symfony\Component\HttpFoundation\Response;
 
 class AsetController extends Controller
 {
@@ -159,14 +161,44 @@ class AsetController extends Controller
         return redirect()->route('admin.aset.index')->with('success', 'Aset baru berhasil dicatat dan QR Code telah diterbitkan!');
     }
 
-    // [PUBLIK] Halaman yang terbuka saat QR Code di-scan menggunakan HP
-    public function showPublic($kode_aset)
+    /**
+     * Halaman publik dari QR aset. Tanpa login hanya kode, nama, kategori, status, dan departemen
+     * pemegang; nama pemegang hanya untuk pengguna yang login. Harga, tanggal, dan data pribadi
+     * tidak pernah dikirim. Kode yang tidak dikenal memakai satu halaman 404 yang sama.
+     */
+    public function showPublic(Request $request, string $kode_aset): Response
     {
-        $aset = Aset::with('penanggungJawab.departemen')->where('kode_aset', $kode_aset)->firstOrFail();
+        $aset = Aset::with(['penanggungJawab' => fn ($q) => $q->withTrashed()->select('id', 'nama_lengkap', 'departemen_id'),
+            'penanggungJawab.departemen:id,nama_departemen'])
+            ->where('kode_aset', $kode_aset)
+            ->first();
 
-        return Inertia::render('Aset/Scan', [
-            'aset' => $aset,
-        ]);
+        $kerangka = [
+            'perusahaan' => PengaturanSuratLayout::kopHalamanPublik(),
+            'diverifikasi_pada' => now()->format('Y-m-d H:i:s'),
+        ];
+
+        // Perbandingan persis: collation MySQL tidak membedakan huruf besar/kecil
+        if (! $aset || $aset->kode_aset !== $kode_aset) {
+            return Inertia::render('Aset/ScanTidakValid', $kerangka)
+                ->toResponse($request)
+                ->setStatusCode(404);
+        }
+
+        $pemegang = $aset->penanggungJawab;
+        $data = [
+            'kode_aset' => $aset->kode_aset,
+            'nama_aset' => $aset->nama_aset,
+            'kategori' => $aset->kategori,
+            'status' => $aset->status,
+            'ditugaskan' => $aset->penanggung_jawab_id !== null,
+            'departemen' => $pemegang?->departemen?->nama_departemen,
+        ];
+        if ($request->user()) {
+            $data['pemegang'] = $pemegang?->nama_lengkap;
+        }
+
+        return Inertia::render('Aset/Scan', $kerangka + ['aset' => $data])->toResponse($request);
     }
 
     public function edit($id)

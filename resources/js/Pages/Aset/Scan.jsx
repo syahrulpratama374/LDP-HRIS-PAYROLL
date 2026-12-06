@@ -1,108 +1,120 @@
-import React from "react";
-import { Head } from "@inertiajs/react";
-import ApplicationLogo from "@/Components/ApplicationLogo";
+import KerangkaVerifikasiPublik from "@/Components/Persuratan/KerangkaVerifikasiPublik";
+import { Building2, Info, PackageCheck, UserRound, Warehouse } from "lucide-react";
 
-export default function Scan({ aset }) {
+/** Warna lencana per status aset. */
+const GAYA_STATUS = {
+    Tersedia: "bg-emerald-100 text-emerald-800",
+    Dipakai: "bg-[#2A164E]/10 text-[#2A164E]",
+    Maintenance: "bg-amber-100 text-amber-800",
+    Rusak: "bg-red-100 text-red-800",
+};
+
+function Butir({ label, children }) {
     return (
-        <div className="min-h-screen bg-gray-100 flex flex-col items-center justify-center p-4">
-            <Head title={`Aset: ${aset.kode_aset}`} />
+        <div>
+            <dt className="text-[11px] font-semibold uppercase tracking-wider text-gray-400">
+                {label}
+            </dt>
+            <dd className="mt-1 text-sm font-semibold text-[#2A164E]">{children}</dd>
+        </div>
+    );
+}
 
-            <div className="bg-white max-w-md w-full rounded-2xl shadow-xl overflow-hidden">
-                {/* Header Card */}
-                <div className="bg-gray-900 p-6 text-center">
-                    <ApplicationLogo className="h-10 w-auto mx-auto fill-current text-white mb-2" />
-                    <h2 className="text-white font-bold text-lg tracking-widest uppercase">
-                        Verified Asset
-                    </h2>
-                    <p className="text-gray-400 text-xs">
-                        PT Lintas Data Prima (LDP) HRIS
+/**
+ * Halaman publik hasil pindai QR aset. Tamu hanya melihat data umum dan departemen pemegang;
+ * nama pemegang dikirim server hanya bila pemindai sudah login (kunci `pemegang` ada).
+ */
+export default function Scan({ aset, perusahaan, diverifikasi_pada }) {
+    const namaPerusahaan = perusahaan?.nama || "PT. LINTAS DATA PRIMA";
+    const login = Object.prototype.hasOwnProperty.call(aset, "pemegang");
+
+    return (
+        <KerangkaVerifikasiPublik
+            judulTab={`Aset ${aset.kode_aset}`}
+            perusahaan={perusahaan}
+            diverifikasiPada={diverifikasi_pada}
+            labelBilah="Verifikasi Aset"
+            labelKaki="Inventaris Aset"
+        >
+            <div className="flex flex-col items-center gap-3 text-center">
+                <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
+                    <PackageCheck className="h-8 w-8" strokeWidth={1.75} />
+                </div>
+                <span className="inline-flex items-center rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold tracking-wider text-emerald-800">
+                    ASET TERDAFTAR
+                </span>
+                <h1 className="break-all font-mono text-xl font-bold text-[#2A164E] sm:text-2xl">
+                    {aset.kode_aset}
+                </h1>
+                <p className="max-w-md text-sm text-gray-500">
+                    Aset ini tercatat dalam inventaris {namaPerusahaan}.
+                </p>
+            </div>
+
+            <dl className="mt-6 grid grid-cols-1 gap-4 rounded-xl border border-gray-200 bg-gray-50 p-4 sm:grid-cols-2">
+                <div className="sm:col-span-2">
+                    <Butir label="Nama Aset">{aset.nama_aset}</Butir>
+                </div>
+                <Butir label="Kategori">{aset.kategori}</Butir>
+                <Butir label="Status">
+                    <span
+                        className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-bold ${GAYA_STATUS[aset.status] ?? "bg-gray-100 text-gray-700"}`}
+                    >
+                        {aset.status}
+                    </span>
+                </Butir>
+            </dl>
+
+            <h2 className="mt-6 text-xs font-bold uppercase tracking-wider text-[#2A164E]">
+                Pemegang
+            </h2>
+            {aset.ditugaskan ? (
+                <ul className="mt-3 space-y-2">
+                    <li className="flex items-start gap-3 rounded-xl border border-gray-200 p-3">
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#2A164E]/5 text-[#2A164E]">
+                            <Building2 className="h-4 w-4" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                            <p className="text-xs text-gray-500">Departemen</p>
+                            <p className="text-sm font-semibold text-[#2A164E]">
+                                {aset.departemen || "-"}
+                            </p>
+                        </div>
+                    </li>
+                    {login && (
+                        <li className="flex items-start gap-3 rounded-xl border border-gray-200 p-3">
+                            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#2A164E]/5 text-[#2A164E]">
+                                <UserRound className="h-4 w-4" />
+                            </div>
+                            <div className="min-w-0 flex-1">
+                                <p className="text-xs text-gray-500">Nama pemegang</p>
+                                <p className="text-sm font-semibold text-[#2A164E]">
+                                    {aset.pemegang || "-"}
+                                </p>
+                            </div>
+                        </li>
+                    )}
+                </ul>
+            ) : (
+                <div className="mt-3 flex items-start gap-3 rounded-xl border border-gray-200 p-3">
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#2A164E]/5 text-[#2A164E]">
+                        <Warehouse className="h-4 w-4" />
+                    </div>
+                    <p className="text-sm font-semibold text-[#2A164E]">
+                        Di gudang (tidak ditugaskan)
                     </p>
                 </div>
+            )}
 
-                {/* Detail Aset */}
-                <div className="p-6 space-y-4">
-                    <div className="text-center mb-6">
-                        <div className="text-3xl font-black text-gray-900">
-                            {aset.kode_aset}
-                        </div>
-                        <span
-                            className={`px-3 py-1 inline-flex text-xs leading-5 font-bold rounded-full mt-2
-                            ${
-                                aset.status === "Tersedia"
-                                    ? "bg-green-100 text-green-800"
-                                    : aset.status === "Dipakai"
-                                      ? "bg-blue-100 text-blue-800"
-                                      : aset.status === "Maintenance"
-                                        ? "bg-orange-100 text-orange-800"
-                                        : "bg-red-100 text-red-800"
-                            }`}
-                        >
-                            Status: {aset.status}
-                        </span>
-                    </div>
-
-                    <div className="border-t border-gray-100 pt-4">
-                        <p className="text-xs text-gray-500 font-bold uppercase mb-1">
-                            Nama / Merk Barang
-                        </p>
-                        <p className="text-lg font-bold text-indigo-700">
-                            {aset.nama_aset}
-                        </p>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-4 border-t border-gray-100 pt-4">
-                        <div>
-                            <p className="text-xs text-gray-500 font-bold uppercase">
-                                Kategori
-                            </p>
-                            <p className="text-sm font-semibold text-gray-800">
-                                {aset.kategori}
-                            </p>
-                        </div>
-                        <div>
-                            <p className="text-xs text-gray-500 font-bold uppercase">
-                                Tgl Registrasi
-                            </p>
-                            <p className="text-sm font-semibold text-gray-800">
-                                {new Date(aset.created_at).toLocaleDateString(
-                                    "id-ID",
-                                )}
-                            </p>
-                        </div>
-                    </div>
-
-                    <div className="border-t border-gray-100 pt-4 bg-gray-50 -mx-6 px-6 pb-6 mt-4">
-                        <p className="text-xs text-gray-500 font-bold uppercase mb-2 mt-4">
-                            Pemegang Hak Guna / Lokasi
-                        </p>
-                        {aset.penanggung_jawab_id ? (
-                            <div className="flex items-center space-x-3">
-                                <div className="h-10 w-10 rounded-full bg-indigo-200 flex items-center justify-center text-indigo-700 font-bold text-xl">
-                                    {aset.penanggung_jawab.nama_lengkap.charAt(
-                                        0,
-                                    )}
-                                </div>
-                                <div>
-                                    <p className="font-bold text-gray-900">
-                                        {aset.penanggung_jawab.nama_lengkap}
-                                    </p>
-                                    <p className="text-xs text-gray-500">
-                                        {
-                                            aset.penanggung_jawab.departemen
-                                                ?.nama_departemen
-                                        }
-                                    </p>
-                                </div>
-                            </div>
-                        ) : (
-                            <div className="text-sm font-semibold text-gray-500 italic">
-                                Saat ini berada di Gudang Utama / Tidak
-                                ditugaskan.
-                            </div>
-                        )}
-                    </div>
-                </div>
+            <div className="mt-6 flex gap-2 rounded-xl border border-[#F3B817]/40 bg-[#F3B817]/10 px-4 py-3 text-xs text-gray-700">
+                <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#2A164E]" />
+                <p>
+                    {aset.ditugaskan && !login &&
+                        "Nama pemegang hanya tampil bagi karyawan yang sudah masuk ke LDP HRIS. "}
+                    Bila aset ini ditemukan rusak atau tidak pada tempatnya, laporkan ke
+                    bagian Human Capital (HC) {namaPerusahaan}.
+                </p>
             </div>
-        </div>
+        </KerangkaVerifikasiPublik>
     );
 }

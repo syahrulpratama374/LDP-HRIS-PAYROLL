@@ -819,15 +819,8 @@ class SuratKeluarController extends Controller
      */
     private function kerangkaHalamanPublik(): array
     {
-        $layout = PengaturanSuratLayout::where('is_active', true)->first();
-        $logo = $layout?->logo_header_path;
-
         return [
-            'perusahaan' => [
-                'nama' => $layout?->nama_perusahaan,
-                'slogan' => $layout?->slogan,
-                'logo' => $logo && Storage::disk('public')->exists($logo) ? Storage::disk('public')->url($logo) : null,
-            ],
+            'perusahaan' => PengaturanSuratLayout::kopHalamanPublik(),
             'diverifikasi_pada' => now()->format('Y-m-d H:i:s'),
         ];
     }

@@ -21,8 +21,18 @@ export function formatWaktuWib(nilai, denganJam = true) {
     return denganJam && jam ? `${tanggal}, ${jam}.${menit} WIB` : tanggal;
 }
 
-/** Kerangka halaman publik verifikasi surat: bilah LDP HRIS, kop perusahaan, waktu verifikasi. */
-export default function KerangkaVerifikasiPublik({ judulTab, perusahaan, diverifikasiPada, children }) {
+/**
+ * Kerangka halaman publik verifikasi (surat, aset): bilah LDP HRIS, kop perusahaan, waktu verifikasi.
+ * labelBilah dan labelKaki bawaan untuk surat; halaman aset memberi label sendiri.
+ */
+export default function KerangkaVerifikasiPublik({
+    judulTab,
+    perusahaan,
+    diverifikasiPada,
+    labelBilah = "Verifikasi Dokumen",
+    labelKaki = "E-Persuratan",
+    children,
+}) {
     const namaPerusahaan = perusahaan?.nama || "PT. LINTAS DATA PRIMA";
 
     return (
@@ -36,7 +46,7 @@ export default function KerangkaVerifikasiPublik({ judulTab, perusahaan, diverif
                     </span>
                     <span className="inline-flex items-center gap-1.5 text-xs font-medium text-white/70">
                         <ShieldCheck className="h-4 w-4 text-[#F3B817]" />
-                        Verifikasi Dokumen
+                        {labelBilah}
                     </span>
                 </div>
             </header>
@@ -71,7 +81,7 @@ export default function KerangkaVerifikasiPublik({ judulTab, perusahaan, diverif
                 </div>
 
                 <p className="mt-6 text-center text-[11px] text-gray-400">
-                    E-Persuratan {namaPerusahaan} · LDP HRIS
+                    {labelKaki} {namaPerusahaan} · LDP HRIS
                 </p>
             </main>
         </div>
